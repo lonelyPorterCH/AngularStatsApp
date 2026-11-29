@@ -3,19 +3,20 @@ package ch.lonelyporter.statsapp.service;
 import ch.lonelyporter.statsapp.domain.scores.*;
 import ch.lonelyporter.statsapp.integration.scoresaber.PlayerScoreHistoryUpdate;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresaberApiAdapter;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.*;
 
+import static java.util.function.Predicate.not;
+
+@Slf4j
 @Service
 public class ScoreService {
-    private static final Logger log = LoggerFactory.getLogger(ScoreService.class);
     private final ScoreRepository scoreRepository;
     private final ScoresaberApiAdapter apiAdapter;
 
@@ -101,6 +102,24 @@ public class ScoreService {
         int changedStars = changedLeaderboards.size();
         scoreRepository.refreshLeaderboardMetadata(new ArrayList<>(refreshedLeaderboards.values()));
         return new ScoreUpdateSummary(playerUpdates, true, changedStars, cachedLeaderboards.size());
+    }
+
+    /**
+     * Gets all Stars between minStars and maxStars (including), that playerId has not played yet.
+     */
+    public List<LeaderboardMetadata> getUnplayedScoresBetweenStars(double minStars, double maxStars, String playerId) {
+        List<LeaderboardMetadata> allMaps = apiAdapter.getMaps(minStars, maxStars);
+        List<String> playedMapHashes = scoreRepository.loadScores(playerId)
+                .stream()
+                .filter(score -> score.stars() >= minStars)
+                .filter(score -> score.stars() <= maxStars)
+                .map(Score::songHash)
+                .toList();
+
+        return allMaps
+                .stream()
+                .filter(not(map -> playedMapHashes.contains(map.songHash())))
+                .toList();
     }
 
     private static void logNewScores(Player player, List<ScoreRecord> scores) {

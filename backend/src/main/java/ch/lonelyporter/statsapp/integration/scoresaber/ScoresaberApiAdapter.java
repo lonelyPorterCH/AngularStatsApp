@@ -1,28 +1,22 @@
 package ch.lonelyporter.statsapp.integration.scoresaber;
 
-import ch.lonelyporter.statsapp.domain.scores.Player;
 import ch.lonelyporter.statsapp.domain.scores.LeaderboardMetadata;
+import ch.lonelyporter.statsapp.domain.scores.Player;
 import ch.lonelyporter.statsapp.domain.scores.ScoreRecord;
 import ch.lonelyporter.statsapp.domain.scores.TopScore;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 
+@Slf4j
 @Component
 public class ScoresaberApiAdapter {
-    private static final Logger log = LoggerFactory.getLogger(ScoresaberApiAdapter.class);
     private static final int PAGE_SIZE = 100;
     private static final long SCORE_PAGE_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
     private final RestClient restClient;
@@ -97,6 +91,12 @@ public class ScoresaberApiAdapter {
             throw new IllegalStateException("ScoreSaber returned invalid top-score data");
         }
         return response.data().stream().map(ScoreMapper::mapTopScore).toList();
+    }
+
+
+    public List<LeaderboardMetadata> getMaps(double minStars, double maxStars) {
+        //TODO: curl '/api/v2/maps?page=1&limit=14&sortDirection=desc&minStars=<minStars>&maxStars=<maxStars>'
+        throw new UnsupportedOperationException("not yet implemented");
     }
 
     private PlayerScoresDto readPage(String playerId, int page) {
