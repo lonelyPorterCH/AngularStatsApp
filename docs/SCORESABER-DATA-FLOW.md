@@ -117,16 +117,14 @@ record, including repeated leaderboard IDs and repeated song hashes.
 The frontend currently parses `timeSet` for date filtering, so timezone handling
 is worth preserving or explicitly correcting in any future timestamp migration.
 
-## 4. Example Scores
+## 4. Example Scores (Human Written Documentation with Copilot help)
 
-A song/leaderboard is identified by the combination of `songHash` and
-leaderboard `id`. One song can have multiple leaderboard IDs, one for each
-difficulty. A player may also have multiple score events on the same
-leaderboard; the event date and accuracy are retained independently.
+A song/leaderboard is identified by the combination of `songHash` and leaderboard `id`. One song can have multiple
+leaderboard IDs, one for each difficulty. A player may also have multiple score events on the same leaderboard; the
+event date and accuracy are retained independently.
 
-Each API Score is composed from shared leaderboard information (`songName`,
-`levelAuthorName`, `stars`, `songHash`, and `id`) and per-play score event
-information (`accuracy`, `timeSet`, and `timeSetMillis`).
+Each API Score is composed from shared leaderboard information (`songName`, `levelAuthorName`, `stars`, `songHash`, and
+`id`) and per-play score event information (`accuracy`, `timeSet`, and `timeSetMillis`).
 
 Below are the examples that make up the given 2 scores returned by the StatsApp API.
 
@@ -372,8 +370,8 @@ For either mode, the backend:
    name and mapper. The update fails explicitly if any cached leaderboard is
    absent from the returned player histories.
 
-Score-page and player-profile requests are paced at a minimum 250 ms interval
-(approximately four request starts per second). This is a conservative client
+Score-page and player-profile requests are paced at a minimum 250 ms interval (approximately four request starts per
+second). This is a conservative client
 pace, not a guarantee of ScoreSaber's server-side rate limit. **Update
 everything** reads all score pages for every tracked player, so its request
 count scales with player score-history pages rather than with the number of
@@ -388,6 +386,111 @@ or stars in `leaderboards.json` only; it does not rewrite player event dates or
 accuracies. Difficulty and game mode are not currently stored because no
 application feature uses them. The UI's existing date-based latest-score
 selection is unchanged.
+
+## 6. Getting unplayed Maps (Human Written Documentation)
+
+All Leaderboards can be fetched with this scoresaber API:
+`/api/v2/maps?page=1&limit=14&sortDirection=desc&minStars=7&maxStars=7.5`
+
+The response looks like this:
+
+```
+{
+  "data": [
+    {
+      "id": 1719815,
+      "hash": "780107DE43CE7E039E96BEEFF5208C5D7B49A373",
+      "bsid": "4ed28",
+      "songName": "Happppy song",
+      "songSubName": "(ft. Kagamine Len)",
+      "songAuthorName": "SOOOO",
+      "levelAuthorName": "Fish Nation",
+      "bpm": 226,
+      "coverUrl": "https://cdn.scoresaber.com/covers/780107DE43CE7E039E96BEEFF5208C5D7B49A373.png",
+      "verified": true,
+      "totalScores": 237,
+      "dailyScores": 21,
+      "createdAt": "2026-10-28T20:06:35.150Z",
+      "leaderboards": [
+        {
+          "id": 2255509,
+          "difficulty": 7,
+          "gameMode": "SoloStandard",
+          "rawDifficulty": "_Expert_SoloStandard",
+          "maxScore": 1362635,
+          "totalScores": 84,
+          "dailyScores": 8,
+          "createdAt": "2026-10-28T20:06:35.155Z",
+          "realm": {
+            "realmId": 1,
+            "realmName": "Default",
+            "leaderboardStatus": "RANKED",
+            "positiveModifiers": false,
+            "modifierValues": "[[\"NO\",-0.05],[\"NB\",-0.1],[\"NF\",-0.5],[\"SS\",-0.3],[\"NA\",-0.3],[\"FS\",0.08],[\"DA\",0.02],[\"GN\",0.04]]",
+            "stars": 7.4,
+            "rankedAt": "2026-11-15T19:11:34.716Z",
+            "qualifiedAt": "2026-10-31T14:27:08.063Z",
+            "lovedAt": null
+          }
+        },
+        {
+          "id": 2255511,
+          "difficulty": 9,
+          "gameMode": "SoloLawless",
+          "rawDifficulty": "_ExpertPlus_SoloLawless",
+          "maxScore": 2278955,
+          "totalScores": 1,
+          "dailyScores": 0,
+          "createdAt": "2026-10-28T20:06:35.168Z",
+          "realm": {
+            "realmId": 1,
+            "realmName": "Default",
+            "leaderboardStatus": "UNRANKED",
+            "positiveModifiers": false,
+            "modifierValues": "[[\"NO\",-0.05],[\"NB\",-0.1],[\"NF\",-0.5],[\"SS\",-0.3],[\"NA\",-0.3],[\"FS\",0.08],[\"DA\",0.02],[\"GN\",0.04]]",
+            "stars": 0,
+            "rankedAt": null,
+            "qualifiedAt": null,
+            "lovedAt": null
+          }
+        },
+        {
+          "id": 2255510,
+          "difficulty": 9,
+          "gameMode": "SoloStandard",
+          "rawDifficulty": "_ExpertPlus_SoloStandard",
+          "maxScore": 1825395,
+          "totalScores": 152,
+          "dailyScores": 13,
+          "createdAt": "2026-10-28T20:06:35.164Z",
+          "realm": {
+            "realmId": 1,
+            "realmName": "Default",
+            "leaderboardStatus": "RANKED",
+            "positiveModifiers": false,
+            "modifierValues": "[[\"NO\",-0.05],[\"NB\",-0.1],[\"NF\",-0.5],[\"SS\",-0.3],[\"NA\",-0.3],[\"FS\",0.08],[\"DA\",0.02],[\"GN\",0.04]]",
+            "stars": 10.91,
+            "rankedAt": "2026-11-15T19:11:34.716Z",
+            "qualifiedAt": "2026-10-31T14:27:08.063Z",
+            "lovedAt": null
+          }
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "page": 1,
+    "itemsPerPage": 1,
+    "totalItems": 289,
+    "totalPages": 289
+  }
+}
+```
+
+The response includes the whole Map, including not only our searched leaderboard with 7.4 stars, but also two other
+leaderboards with 0 and 10.91 stars. Those leaderboards are filtered out in the backend. It then compares all played
+scores of the player with all returned Maps between min and max stars and only returns the ones, that the player doesn't
+have a scored entry yet.
 
 ## Live top-ten PP highlighting
 
