@@ -18,6 +18,44 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class ScoresaberApiAdapterTest {
     @Test
+    void mapsPaginateAndFilterEachLeaderboardIncludingRangeBoundaries() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ScoresaberApiAdapter adapter = new ScoresaberApiAdapter(builder.build(),
+                new ScoresaberEndpoints("/scores", "/players"));
+        String base = "https://scoresaber.test/api/v2/maps?page=%d&limit=14&sortDirection=desc&minStars=7.0&maxStars=7.5";
+        server.expect(requestTo(base.formatted(1))).andRespond(withSuccess("""
+                {"data":[{"id":1719815,"hash":"HASH","songName":"Song","levelAuthorName":"Mapper","leaderboards":[
+                  {"id":1,"difficulty":7,"gameMode":"SoloStandard","rawDifficulty":"_Expert_SoloStandard","realm":{"realmId":1,"leaderboardStatus":"RANKED","stars":7.0}},
+                  {"id":2,"difficulty":9,"gameMode":"SoloStandard","realm":{"leaderboardStatus":"RANKED","stars":10.91}},
+                  {"id":3,"difficulty":5,"gameMode":"SoloStandard","realm":{"leaderboardStatus":"UNRANKED","stars":7.2}}
+                ]}],"metadata":{"page":1,"itemsPerPage":14,"totalItems":2,"totalPages":2}}
+                """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(base.formatted(2))).andRespond(withSuccess("""
+                {"data":[{"hash":"HASH","songName":"Song","levelAuthorName":"Mapper","leaderboards":[
+                  {"id":4,"difficulty":9,"gameMode":"SoloOneSaber","realm":{"leaderboardStatus":"RANKED","stars":7.5}}
+                ]}],"metadata":{"page":2,"itemsPerPage":14,"totalItems":2,"totalPages":2}}
+                """, MediaType.APPLICATION_JSON));
+
+        var result = adapter.getMaps(7, 7.5);
+        assertThat(result).extracting(LeaderboardMetadata::leaderboardId).containsExactly(1L, 4L);
+        assertThat(result.get(1).difficulty()).isEqualTo(new SongDifficulty("OneSaber", "ExpertPlus"));
+        server.verify();
+    }
+
+    @Test
+    void mapsRejectMissingPaginationInsteadOfReturningIncompletePlaylist() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ScoresaberApiAdapter adapter = new ScoresaberApiAdapter(builder.build(),
+                new ScoresaberEndpoints("/scores", "/players"));
+        server.expect(requestTo("https://scoresaber.test/api/v2/maps?page=1&limit=14&sortDirection=desc&minStars=7.0&maxStars=7.5"))
+                .andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> adapter.getMaps(7, 7.5)).isInstanceOf(IllegalStateException.class);
+        server.verify();
+    }
+
+    @Test
     void topScoresRequestsTenByPpAndFetchesAgainInsteadOfCachingOrPersistingPp() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();

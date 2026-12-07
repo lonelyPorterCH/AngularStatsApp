@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.2] - 2026-12-07
+
+### Added
+
+- Export a Beat Saber playlist of the selected player's unplayed ranked difficulties in an inclusive star range, using saved score history. Playlist options are hidden until opened.
+
 ## [2.7.1] - 2026-12-06
 
 ### Added

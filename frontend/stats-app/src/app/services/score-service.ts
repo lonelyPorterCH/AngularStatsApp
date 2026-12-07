@@ -2,7 +2,7 @@ import {Injectable} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {Observable} from 'rxjs';
 import {environment} from '../../environments/environment';
-import {Player, Score, ScoreUpdateSummary, TopScore} from '../models/score';
+import {LeaderboardMetadata, Player, Score, ScoreUpdateSummary, TopScore} from '../models/score';
 
 @Injectable({providedIn: 'root'})
 export class ScoreService {
@@ -27,6 +27,13 @@ export class ScoreService {
     return this.http.get<TopScore[]>(`${this.baseUrl}/players/${encodeURIComponent(playerId)}/scores/top`, {
       headers: {'Cache-Control': 'no-cache, no-store'}
     });
+  }
+
+  getUnplayedScores(playerId: string, minStars: number, maxStars: number): Observable<LeaderboardMetadata[]> {
+    return this.http.get<LeaderboardMetadata[]>(
+      `${this.baseUrl}/players/${encodeURIComponent(playerId)}/scores/unplayed`,
+      {params: {minStars, maxStars}, headers: {'Cache-Control': 'no-cache, no-store'}}
+    );
   }
 
   compareScores(playerId: string, otherPlayerId: string): Observable<Record<string, Score[]>> {

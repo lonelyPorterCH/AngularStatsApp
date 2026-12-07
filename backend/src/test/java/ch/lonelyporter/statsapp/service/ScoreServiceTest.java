@@ -24,6 +24,32 @@ class ScoreServiceTest {
     private ScoresaberApiAdapter apiAdapter;
 
     @Test
+    void unplayedFiltersByLeaderboardAndHashRegardlessOfCachedStars() {
+        var date = LocalDateTime.of(2026, 1, 1, 12, 0);
+        var played = new Score("Song", "Mapper", 0, 90, 1, 5, date, "hash", null, false);
+        var sameLeaderboard = new LeaderboardMetadata(1, "HASH", "Song", "Mapper", 7, null);
+        var otherDifficulty = new LeaderboardMetadata(2, "HASH", "Song", "Mapper", 7.5, null);
+        when(scoreRepository.getAllPlayerIds()).thenReturn(List.of("123"));
+        when(scoreRepository.loadScores("123")).thenReturn(List.of(played));
+        when(apiAdapter.getMaps(7, 7.5)).thenReturn(List.of(sameLeaderboard, otherDifficulty));
+
+        assertThat(new ScoreService(scoreRepository, apiAdapter).getUnplayedScoresBetweenStars(7, 7.5, "123"))
+                .containsExactly(otherDifficulty);
+    }
+
+    @Test
+    void unplayedRejectsInvalidRangesAndUntrackedPlayers() {
+        var service = new ScoreService(scoreRepository, apiAdapter);
+        assertThatThrownBy(() -> service.getUnplayedScoresBetweenStars(Double.NaN, 7, "123"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("400");
+        assertThatThrownBy(() -> service.getUnplayedScoresBetweenStars(8, 7, "123"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("400");
+        assertThatThrownBy(() -> service.getUnplayedScoresBetweenStars(7, 8, "123"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("404");
+        verifyNoInteractions(apiAdapter);
+    }
+
+    @Test
     void topScoresAreFetchedLiveOnEveryCallWithoutTouchingStorage() {
         var top = new TopScore(1, "hash", LocalDateTime.of(2026, 1, 1, 12, 0), 90);
         when(apiAdapter.loadTopScores("123")).thenReturn(List.of(top)).thenReturn(List.of());

@@ -15,6 +15,15 @@ const score = (overrides: Partial<Score> = {}): Score => ({
 });
 
 describe('Beat Saber playlist export', () => {
+  it('exports leaderboard metadata without requiring a score or play date', () => {
+    const playlist = buildBeatSaberPlaylist([{
+      leaderboardId: 7, songHash: 'a'.repeat(40), songName: 'Unplayed', levelAuthorName: 'Mapper',
+      stars: 7.4, difficulty: {characteristic: 'Standard', name: 'Expert'}
+    }], 'Player', 'Unplayed 7-7.5 stars');
+    expect(playlist.playlistTitle).toBe('Unplayed 7-7.5 stars');
+    expect(playlist.songs[0].difficulties).toEqual([{characteristic: 'Standard', name: 'Expert'}]);
+  });
+
   it('exports the example playlist structure and combines difficulties for the same hash', () => {
     const playlist = buildBeatSaberPlaylist([
       score(),

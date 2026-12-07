@@ -60,6 +60,15 @@ describe('ScoreService', () => {
     }
   });
 
+  it('requests unplayed difficulties for the player and star range', async () => {
+    const promise = firstValueFrom(service.getUnplayedScores('player one', 7, 7.5));
+    const request = httpTesting.expectOne(
+      `${environment.scoresApiBaseUrl}/players/player%20one/scores/unplayed?minStars=7&maxStars=7.5`);
+    expect(request.request.headers.get('Cache-Control')).toBe('no-cache, no-store');
+    request.flush([]);
+    expect(await promise).toEqual([]);
+  });
+
   it('posts a request to update all tracked players', async () => {
     const summary: ScoreUpdateSummary = {
       players: [{playerId: 'player-1', playerName: 'Player One', scoresAdded: 3}],

@@ -6,7 +6,7 @@ import {Chart, ChartDataset, Plugin, registerables, TooltipModel} from 'chart.js
 import 'chartjs-adapter-luxon';
 import {Score, TopScore} from '../models/score';
 import {DEFAULT_DATASET_COLORS} from '../models/dataset-colors';
-import {buildBeatSaberPlaylist} from './beatsaber-playlist';
+import {buildBeatSaberPlaylist, downloadBeatSaberPlaylist} from './beatsaber-playlist';
 
 Chart.register(...registerables);
 
@@ -216,20 +216,7 @@ export class ScoreScatterPlot implements OnChanges, AfterViewInit, OnDestroy {
       }
       const playerId = Object.keys(this.playerScores)[0];
       const playlist = buildBeatSaberPlaylist(this.selectedSongs().map(item => item.score), this.playerNames[playerId] ?? 'StatsApp');
-      const url = URL.createObjectURL(new Blob([JSON.stringify(playlist, null, 2)], {type: 'application/json'}));
-      try {
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'statsapp-selection.bplist';
-        document.body.append(link);
-        try {
-          link.click();
-        } finally {
-          link.remove();
-        }
-      } finally {
-        setTimeout(() => URL.revokeObjectURL(url), 0);
-      }
+      downloadBeatSaberPlaylist(playlist, 'statsapp-selection.bplist');
     } catch (error) {
       this.exportError.set(error instanceof Error ? error.message : 'Could not export the Beat Saber playlist.');
     }

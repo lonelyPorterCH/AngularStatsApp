@@ -95,8 +95,51 @@ public class ScoresaberApiAdapter {
 
 
     public List<LeaderboardMetadata> getMaps(double minStars, double maxStars) {
-        //TODO: curl '/api/v2/maps?page=1&limit=14&sortDirection=desc&minStars=<minStars>&maxStars=<maxStars>'
-        throw new UnsupportedOperationException("not yet implemented");
+        Map<LeaderboardKey, LeaderboardMetadata> result = new LinkedHashMap<>();
+        int page = 1;
+        int totalPages;
+        do {
+            awaitScoreSaberRequestSlot();
+            int requestedPage = page;
+            MapsDto response = Objects.requireNonNull(restClient.get()
+                    .uri(uriBuilder -> uriBuilder.path("/api/v2/maps")
+                            .queryParam("page", requestedPage)
+                            .queryParam("limit", 14)
+                            .queryParam("sortDirection", "desc")
+                            .queryParam("minStars", minStars)
+                            .queryParam("maxStars", maxStars)
+                            .build())
+                    .retrieve().body(MapsDto.class), "ScoreSaber returned an empty maps response");
+            if (response.metadata() == null || response.data() == null
+                    || response.metadata().page() != page || response.metadata().totalPages() < 0
+                    || (response.metadata().totalPages() < page && !(page == 1
+                            && response.metadata().totalPages() == 0 && response.data().isEmpty()))
+                    || (response.data().isEmpty() && (page > 1 || page < response.metadata().totalPages()))) {
+                throw new IllegalStateException("ScoreSaber returned invalid maps pagination");
+            }
+            totalPages = response.metadata().totalPages();
+            for (MapsDto.Map map : response.data()) {
+                if (map.hash() == null || map.songName() == null || map.levelAuthorName() == null
+                        || map.leaderboards() == null) {
+                    throw new IllegalStateException("ScoreSaber returned incomplete map metadata");
+                }
+                for (MapsDto.Leaderboard leaderboard : map.leaderboards()) {
+                    if (leaderboard.realm() == null || leaderboard.realm().leaderboardStatus() == null) {
+                        throw new IllegalStateException("ScoreSaber returned incomplete leaderboard metadata");
+                    }
+                    double stars = leaderboard.realm().stars();
+                    if ("RANKED".equals(leaderboard.realm().leaderboardStatus())
+                            && stars >= minStars && stars <= maxStars) {
+                        var metadata = new LeaderboardMetadata(leaderboard.id(), map.hash(), map.songName(),
+                                map.levelAuthorName(), stars, ScoreMapper.mapDifficulty(
+                                        new PlayerScoresDto.Difficulty(leaderboard.difficulty(), leaderboard.gameMode())));
+                        result.put(keyFor(metadata), metadata);
+                    }
+                }
+            }
+            page++;
+        } while (page <= totalPages);
+        return new ArrayList<>(result.values());
     }
 
     private PlayerScoresDto readPage(String playerId, int page) {

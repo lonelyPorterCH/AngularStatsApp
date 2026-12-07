@@ -1,4 +1,4 @@
-import {Score, SongDifficulty} from '../models/score';
+import {LeaderboardMetadata, SongDifficulty} from '../models/score';
 
 interface PlaylistSong {
   songName: string;
@@ -8,7 +8,7 @@ interface PlaylistSong {
   difficulties: SongDifficulty[];
 }
 
-export function buildBeatSaberPlaylist(scores: Score[], author: string) {
+export function buildBeatSaberPlaylist(scores: LeaderboardMetadata[], author: string, title = 'StatsApp selection') {
   if (!scores.length) {
     throw new Error('Select at least one song before exporting.');
   }
@@ -39,8 +39,25 @@ export function buildBeatSaberPlaylist(scores: Score[], author: string) {
     }
   }
   return {
-    playlistTitle: 'StatsApp selection',
+    playlistTitle: title,
     playlistAuthor: author,
     songs: [...songs.values()]
   };
+}
+
+export function downloadBeatSaberPlaylist(playlist: ReturnType<typeof buildBeatSaberPlaylist>, filename: string): void {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(playlist, null, 2)], {type: 'application/json'}));
+  try {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    try {
+      link.click();
+    } finally {
+      link.remove();
+    }
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
 }

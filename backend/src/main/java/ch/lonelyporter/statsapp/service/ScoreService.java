@@ -12,8 +12,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.*;
 
-import static java.util.function.Predicate.not;
-
 @Slf4j
 @Service
 public class ScoreService {
@@ -104,22 +102,27 @@ public class ScoreService {
         return new ScoreUpdateSummary(playerUpdates, true, changedStars, cachedLeaderboards.size());
     }
 
-    /**
-     * Gets all Stars between minStars and maxStars (including), that playerId has not played yet.
-     */
     public List<LeaderboardMetadata> getUnplayedScoresBetweenStars(double minStars, double maxStars, String playerId) {
-        List<LeaderboardMetadata> allMaps = apiAdapter.getMaps(minStars, maxStars);
-        List<String> playedMapHashes = scoreRepository.loadScores(playerId)
+        if (playerId == null || !playerId.matches("\\d{1,20}")
+                || !Double.isFinite(minStars) || !Double.isFinite(maxStars)
+                || minStars < 0 || maxStars < minStars) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid player ID or star range");
+        }
+        if (!scoreRepository.getAllPlayerIds().contains(playerId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Player is not tracked");
+        }
+        Set<LeaderboardKey> played = scoreRepository.loadScores(playerId)
                 .stream()
-                .filter(score -> score.stars() >= minStars)
-                .filter(score -> score.stars() <= maxStars)
-                .map(Score::songHash)
-                .toList();
-
-        return allMaps
-                .stream()
-                .filter(not(map -> playedMapHashes.contains(map.songHash())))
-                .toList();
+                .map(score -> new LeaderboardKey(score.leaderboardId(), score.songHash().toUpperCase(Locale.ROOT)))
+                .collect(java.util.stream.Collectors.toSet());
+        try {
+            return apiAdapter.getMaps(minStars, maxStars).stream()
+                    .filter(map -> !played.contains(new LeaderboardKey(map.leaderboardId(),
+                            map.songHash().toUpperCase(Locale.ROOT))))
+                    .toList();
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not load maps from ScoreSaber", exception);
+        }
     }
 
     private static void logNewScores(Player player, List<ScoreRecord> scores) {

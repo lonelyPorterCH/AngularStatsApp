@@ -7,6 +7,7 @@ import {MatIcon} from '@angular/material/icon';
 import {Player, Score, ScoreUpdateSummary, TopScore} from '../models/score';
 import {ScoreService} from '../services/score-service';
 import {ScoreScatterPlot} from '../score-scatter-plot/score-scatter-plot';
+import {buildBeatSaberPlaylist, downloadBeatSaberPlaylist} from '../score-scatter-plot/beatsaber-playlist';
 
 @Component({
   selector: 'app-score-comparison',
@@ -27,6 +28,14 @@ export class ScoreComparison implements OnInit, OnDestroy {
   readonly topScores = signal<TopScore[]>([]);
   readonly topScoresError = signal('');
   private topScoresRequest?: Subscription;
+  private unplayedRequest?: Subscription;
+  readonly showPlaylistOptions = signal(false);
+  readonly generatingPlaylist = signal(false);
+  readonly playlistMessage = signal('');
+  readonly playlistForm = inject(FormBuilder).group({
+    minStars: [7 as number | null, [Validators.required, Validators.min(0)]],
+    maxStars: [7.5 as number | null, [Validators.required, Validators.min(0)]]
+  }, {updateOn: 'blur'});
   maximumDate = '';
   earliestScoreTimestamp = Date.now();
   latestScoreTimestamp = Date.now();
@@ -50,6 +59,48 @@ export class ScoreComparison implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.topScoresRequest?.unsubscribe();
+    this.unplayedRequest?.unsubscribe();
+  }
+
+  generateUnplayedPlaylist(form?: HTMLFormElement): void {
+    if (this.generatingPlaylist() || this.refreshing() || !this.selectedPlayer || this.compareMode) {
+      return;
+    }
+    const activeElement = document.activeElement;
+    if (activeElement instanceof HTMLElement && form?.contains(activeElement)) {
+      activeElement.blur();
+    }
+    this.playlistMessage.set('');
+    const {minStars, maxStars} = this.playlistForm.getRawValue();
+    if (this.playlistForm.invalid || minStars === null || maxStars === null
+      || !Number.isFinite(minStars) || !Number.isFinite(maxStars) || minStars > maxStars) {
+      this.playlistForm.markAllAsTouched();
+      this.playlistMessage.set('Enter a valid star range: minimum must be non-negative and no greater than maximum.');
+      return;
+    }
+    const playerId = this.selectedPlayer;
+    const author = this.playerNames()[playerId] ?? 'StatsApp';
+    this.generatingPlaylist.set(true);
+    this.unplayedRequest = this.scoreService.getUnplayedScores(playerId, minStars, maxStars).subscribe({
+      next: leaderboards => {
+        if (!leaderboards.length) {
+          this.playlistMessage.set('No unplayed ranked difficulties were found in this star range.');
+          return;
+        }
+        try {
+          const playlist = buildBeatSaberPlaylist(leaderboards, author, `Unplayed ${minStars}-${maxStars} stars`);
+          downloadBeatSaberPlaylist(playlist, 'statsapp-unplayed.bplist');
+          this.playlistMessage.set(`Exported ${leaderboards.length} unplayed difficulties in ${playlist.songs.length} songs.`);
+        } catch (error) {
+          this.playlistMessage.set(error instanceof Error ? error.message : 'Could not export the playlist.');
+        }
+      },
+      error: () => {
+        this.generatingPlaylist.set(false);
+        this.playlistMessage.set('Could not load unplayed maps from ScoreSaber. Please try again.');
+      },
+      complete: () => this.generatingPlaylist.set(false)
+    });
   }
 
   refreshTopScores(): void {
@@ -102,6 +153,9 @@ export class ScoreComparison implements OnInit, OnDestroy {
   }
 
   loadComparison(): void {
+    this.unplayedRequest?.unsubscribe();
+    this.generatingPlaylist.set(false);
+    this.playlistMessage.set('');
     this.refreshTopScores();
     if (!this.selectedPlayer) {
       return;
@@ -146,7 +200,7 @@ export class ScoreComparison implements OnInit, OnDestroy {
   }
 
   refreshScores(refreshLeaderboardStars: boolean): void {
-    if (!this.players().length || this.refreshing()) {
+    if (!this.players().length || this.refreshing() || this.generatingPlaylist()) {
       return;
     }
     this.error.set('');

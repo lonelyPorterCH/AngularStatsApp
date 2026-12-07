@@ -10,16 +10,19 @@ export interface SongDifficulty {
   name: 'Easy' | 'Normal' | 'Hard' | 'Expert' | 'ExpertPlus';
 }
 
-export interface Score {
+export interface LeaderboardMetadata {
+  leaderboardId: number;
   songName: string;
   levelAuthorName: string;
-  timeSetMillis: number;
-  accuracy: number;
-  leaderboardId: number;
   stars: number;
-  timeSet: string;
   songHash: string;
   difficulty?: SongDifficulty | null;
+}
+
+export interface Score extends LeaderboardMetadata {
+  timeSetMillis: number;
+  accuracy: number;
+  timeSet: string;
   noFail?: boolean | null;
 }
 

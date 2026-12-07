@@ -11,6 +11,7 @@ describe('ScoreComparison player registration', () => {
     getPlayers: ReturnType<typeof vi.fn>;
     getScores: ReturnType<typeof vi.fn>;
     getTopScores: ReturnType<typeof vi.fn>;
+    getUnplayedScores: ReturnType<typeof vi.fn>;
     addPlayer: ReturnType<typeof vi.fn>;
     updateAllScores: ReturnType<typeof vi.fn>;
   };
@@ -20,6 +21,7 @@ describe('ScoreComparison player registration', () => {
       getPlayers: vi.fn().mockReturnValue(of([])),
       getScores: vi.fn().mockReturnValue(of([])),
       getTopScores: vi.fn().mockReturnValue(of([])),
+      getUnplayedScores: vi.fn().mockReturnValue(of([])),
       addPlayer: vi.fn(),
       updateAllScores: vi.fn()
     };
@@ -31,6 +33,94 @@ describe('ScoreComparison player registration', () => {
   it('finishes loading an empty player list', () => {
     expect(component.loading()).toBe(false);
     expect(component.players()).toEqual([]);
+  });
+
+  it('validates star ranges and reports an empty result without downloading', () => {
+    component.selectedPlayer = player.id;
+    component.playlistForm.setValue({minStars: 8, maxStars: 7});
+    component.generateUnplayedPlaylist();
+    expect(component.playlistMessage()).toContain('valid star range');
+    expect(service.getUnplayedScores).not.toHaveBeenCalled();
+    component.playlistForm.setValue({minStars: 7, maxStars: 7.5});
+    component.generateUnplayedPlaylist();
+    expect(service.getUnplayedScores).toHaveBeenCalledWith(player.id, 7, 7.5);
+    expect(component.playlistMessage()).toContain('No unplayed');
+    expect(component.generatingPlaylist()).toBe(false);
+  });
+
+  it('cancels a pending playlist when the player changes and reports failures', () => {
+    const response = new Subject<never[]>();
+    component.selectedPlayer = player.id;
+    service.getUnplayedScores.mockReturnValueOnce(response).mockReturnValueOnce(throwError(() => new Error('offline')));
+    component.generateUnplayedPlaylist();
+    expect(component.generatingPlaylist()).toBe(true);
+    component.selectedPlayer = '456';
+    component.loadComparison();
+    expect(response.observed).toBe(false);
+    expect(component.generatingPlaylist()).toBe(false);
+    component.generateUnplayedPlaylist();
+    expect(component.playlistMessage()).toContain('Could not load');
+  });
+
+  it('downloads the returned unplayed difficulties as a playlist', () => {
+    vi.useFakeTimers();
+    const createObjectURL = vi.fn().mockReturnValue('blob:playlist');
+    vi.stubGlobal('URL', {createObjectURL, revokeObjectURL: vi.fn()});
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      component.selectedPlayer = player.id;
+      component.playerNames.set({[player.id]: player.name});
+      service.getUnplayedScores.mockReturnValue(of([
+        {leaderboardId: 7, songHash: 'A'.repeat(40), songName: 'Song', levelAuthorName: 'Mapper',
+          stars: 7.4, difficulty: {characteristic: 'Standard', name: 'Expert'}}
+      ]));
+      component.generateUnplayedPlaylist();
+      expect(createObjectURL).toHaveBeenCalledOnce();
+      expect(click).toHaveBeenCalledOnce();
+      expect(component.playlistMessage()).toContain('Exported 1 unplayed difficulties');
+      expect(component.generatingPlaylist()).toBe(false);
+    } finally {
+      vi.runAllTimers();
+      vi.useRealTimers();
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('uses the focused star input when the form is submitted with Enter', () => {
+    service.getPlayers.mockReturnValue(new Subject<Player[]>());
+    const fixture = TestBed.createComponent(ScoreComparison);
+    fixture.componentInstance.selectedPlayer = player.id;
+    fixture.componentInstance.showPlaylistOptions.set(true);
+    fixture.detectChanges();
+    const form: HTMLFormElement = fixture.nativeElement.querySelector('.unplayed-playlist');
+    const input = form.querySelector<HTMLInputElement>('[formControlName="minStars"]')!;
+    input.focus();
+    input.value = '6.25';
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+    form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    expect(service.getUnplayedScores).toHaveBeenCalledWith(player.id, 6.25, 7.5);
+    fixture.destroy();
+  });
+
+  it('hides playlist options until opened and lets the user close them', () => {
+    service.getPlayers.mockReturnValue(new Subject<Player[]>());
+    const fixture = TestBed.createComponent(ScoreComparison);
+    fixture.componentInstance.selectedPlayer = player.id;
+    fixture.detectChanges();
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.unplayed-playlist-section button');
+    expect(button.textContent).toContain('Unplayed playlist');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(fixture.nativeElement.querySelector('.unplayed-playlist')).toBeNull();
+    button.click();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(fixture.nativeElement.querySelector('.unplayed-playlist')).not.toBeNull();
+    button.click();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(fixture.nativeElement.querySelector('.unplayed-playlist')).toBeNull();
+    fixture.destroy();
   });
 
   it('starts NF highlighting disabled', () => {

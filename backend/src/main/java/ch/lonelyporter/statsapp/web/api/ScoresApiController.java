@@ -1,6 +1,7 @@
 package ch.lonelyporter.statsapp.web.api;
 
 import ch.lonelyporter.statsapp.domain.scores.Player;
+import ch.lonelyporter.statsapp.domain.scores.LeaderboardMetadata;
 import ch.lonelyporter.statsapp.domain.scores.Score;
 import ch.lonelyporter.statsapp.domain.scores.ScoreUpdateSummary;
 import ch.lonelyporter.statsapp.domain.scores.TopScore;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -63,6 +65,13 @@ public class ScoresApiController {
     @GetMapping("/players/{playerId}/scores/top")
     public ResponseEntity<List<TopScore>> getTopScores(@PathVariable String playerId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(scoreService.getTopScores(playerId));
+    }
+
+    @GetMapping("/players/{playerId}/scores/unplayed")
+    public ResponseEntity<List<LeaderboardMetadata>> getUnplayedScores(@PathVariable String playerId,
+            @RequestParam double minStars, @RequestParam double maxStars) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(scoreService.getUnplayedScoresBetweenStars(minStars, maxStars, playerId));
     }
 
     @PostMapping("/players/scores/update")
