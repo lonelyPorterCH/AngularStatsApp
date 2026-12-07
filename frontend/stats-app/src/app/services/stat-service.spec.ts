@@ -68,15 +68,6 @@ describe('StatService', () => {
     await promise;
   });
 
-  it('should persist the smoothing setting for a graph', async () => {
-    const promise = firstValueFrom(service.setSmoothing('test-stat', true));
-    const request = httpTesting.expectOne(`${environment.apiBaseUrl}/test-stat/smoothing`);
-    expect(request.request.method).toBe('PATCH');
-    expect(request.request.body).toEqual({smoothing: true});
-    request.flush(null);
-    await promise;
-  });
-
   it('saves a smoothing window for the selected dataset', async () => {
     const promise = firstValueFrom(service.setDatasetSmoothingWindow('test-stat', 'A/B', 3));
     const request = httpTesting.expectOne(`${environment.apiBaseUrl}/test-stat/dataset/A%2FB/smoothing-window`);
@@ -161,7 +152,7 @@ describe('StatService', () => {
   it('should check whether a stat is archived', async () => {
     const promise = firstValueFrom(service.isArchived('test-stat'));
 
-    const req = httpTesting.expectOne('/api/stats/test-stat/archived');
+    const req = httpTesting.expectOne(`${environment.apiBaseUrl}/test-stat/archived`);
     expect(req.request.method).toBe('GET');
     req.flush(true);
 

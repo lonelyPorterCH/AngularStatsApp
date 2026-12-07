@@ -54,7 +54,7 @@ export class StatEdit implements OnInit {
     title: ['', [Validators.required, Validators.pattern(/\S/)]]
   }, {updateOn: 'blur'});
   readonly chartDisplayForm = this.formBuilder.nonNullable.group({
-    chartType: ['line' as 'line' | 'bar', Validators.required],
+    chartType: ['line' as NonNullable<Stat['chartType']>, Validators.required],
     effortComparison: [false],
     stacked: [false]
   }, {updateOn: 'blur'});
@@ -154,13 +154,13 @@ export class StatEdit implements OnInit {
         update: {chartType: values.chartType}
       });
     }
-    if (values.chartType !== 'bar' && values.effortComparison !== (stat.effortComparison ?? false)) {
+    if (values.chartType === 'line' && values.effortComparison !== (stat.effortComparison ?? false)) {
       changes.push({
         request: () => this.statService.setEffortComparison(stat.id, values.effortComparison),
         update: {effortComparison: values.effortComparison}
       });
     }
-    if (values.stacked !== (stat.stacked ?? false)) {
+    if (values.chartType !== 'pie' && values.stacked !== (stat.stacked ?? false)) {
       changes.push({
         request: () => this.statService.setStacked(stat.id, values.stacked),
         update: {stacked: values.stacked}

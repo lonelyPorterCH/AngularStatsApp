@@ -201,8 +201,8 @@ class StatsApiControllerTest {
     }
 
             @Test
-            void chartTypeEndpointAcceptsLineAndBar() throws Exception {
-            for (String chartType : new String[]{"line", "bar"}) {
+            void chartTypeEndpointAcceptsLineBarAndPie() throws Exception {
+            for (String chartType : new String[]{"line", "bar", "pie"}) {
                 mvc.perform(patch("/api/stats/chart/chart-type")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"chartType\":\"" + chartType + "\"}"))
@@ -213,9 +213,9 @@ class StatsApiControllerTest {
 
             @Test
             void chartTypeEndpointReportsValidationAndReadOnlyFailures() throws Exception {
-            doThrow(new InvalidDataPointException("Chart type must be line or bar"))
+            doThrow(new InvalidDataPointException("Chart type must be line, bar or pie"))
                 .when(service).setChartType(eq("chart"), nullable(String.class));
-            for (String body : new String[]{"{}", "{\"chartType\":null}", "{\"chartType\":\"pie\"}", "{\"chartType\":{}}"}) {
+            for (String body : new String[]{"{}", "{\"chartType\":null}", "{\"chartType\":\"doughnut\"}", "{\"chartType\":{}}"}) {
                 mvc.perform(patch("/api/stats/chart/chart-type")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest());

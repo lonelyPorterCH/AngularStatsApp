@@ -561,7 +561,7 @@ class StatisticServiceTest {
         statistic.getDatasets().getFirst().setSmoothing(true);
         statistic.getDatasets().getFirst().getDataPoints().add(new Statistic.DataPoint("2026-11-03", "300"));
         service.createStatistic(statistic);
-        for (String chartType : List.of("bar", "line")) {
+        for (String chartType : List.of("bar", "pie", "line")) {
             service.setChartType("chart", chartType);
             Statistic loaded = service.getStatisticById("chart");
             assertThat(loaded.getChartType()).isEqualTo(chartType);
@@ -573,17 +573,21 @@ class StatisticServiceTest {
         statistic.setChartType("bar");
         service.createStatistic(statistic);
         assertThat(repository.findById("bar-chart").getChartType()).isEqualTo("bar");
+        statistic.setId("pie-chart");
+        statistic.setChartType("pie");
+        service.createStatistic(statistic);
+        assertThat(repository.findById("pie-chart").getChartType()).isEqualTo("pie");
     }
 
     @Test
     void chartTypeRejectsInvalidSettingsArchivedAndMissingGraphs() {
         repository.save(createStatistic("chart", "Chart"));
-        for (String chartType : new String[]{null, "", "pie", "BAR"}) {
+        for (String chartType : new String[]{null, "", "doughnut", "BAR"}) {
             assertThatThrownBy(() -> service.setChartType("chart", chartType))
                     .isInstanceOf(ch.lonelyporter.statsapp.exception.InvalidDataPointException.class);
         }
         Statistic invalid = createStatistic("invalid", "Invalid");
-        invalid.setChartType("pie");
+        invalid.setChartType("doughnut");
         assertThatThrownBy(() -> service.createStatistic(invalid))
                 .isInstanceOf(ch.lonelyporter.statsapp.exception.InvalidDataPointException.class);
         assertThat(repository.findAll()).hasSize(1);

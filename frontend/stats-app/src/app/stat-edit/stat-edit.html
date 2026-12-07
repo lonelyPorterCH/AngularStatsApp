@@ -39,20 +39,26 @@
         <mat-select formControlName="chartType" [disabled]="archived() || chartDisplaySaving()">
           <mat-option value="line">Line</mat-option>
           <mat-option value="bar">Bar</mat-option>
+          <mat-option value="pie">Pie</mat-option>
         </mat-select>
       </mat-form-field>
-      @if (chartDisplayForm.controls.chartType.value !== 'bar') {
+      @if (chartDisplayForm.controls.chartType.value === 'line') {
       <mat-slide-toggle formControlName="effortComparison" [hideIcon]="true"
         aria-label="Dots + trend" title="Dots + trend" [disabled]="archived() || chartDisplaySaving()">
         Dots + trend
       </mat-slide-toggle>
       }
+      @if (chartDisplayForm.controls.chartType.value !== 'pie') {
       <mat-slide-toggle formControlName="stacked" [hideIcon]="true" aria-label="Stacked chart" title="Stacked chart"
         [disabled]="archived() || chartDisplaySaving()
           || (chartDisplayForm.controls.chartType.value !== 'bar' && chartDisplayForm.controls.effortComparison.value)
           || (!chartDisplayForm.controls.stacked.value && stat()!.datasets.length < 2)">
         Stacked
       </mat-slide-toggle>
+      } @else {
+      <p class="hint">Each slice sums the recorded values of one dataset. Tooltips show totals and their share.
+        Axis, smoothing, trend and stacking settings do not affect pie charts.</p>
+      }
       @if (chartDisplayError()) { <p class="setting-error" role="alert">{{ chartDisplayError() }}</p> }
       <div class="form-actions">
         <button matButton="outlined" type="submit"

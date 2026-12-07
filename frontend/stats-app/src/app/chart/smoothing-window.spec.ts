@@ -3,7 +3,10 @@ import {DateTime} from 'luxon';
 import {ChartComponent, chartDataPoints} from './chart';
 import {Stat} from '../models/stat';
 
-const chartConfig = vi.hoisted(() => vi.fn());
+const chartConfig = vi.hoisted(() => {
+  vi.resetModules();
+  return vi.fn();
+});
 vi.mock('chartjs-adapter-luxon', () => ({}));
 vi.mock('chart.js', () => ({
   registerables: [],

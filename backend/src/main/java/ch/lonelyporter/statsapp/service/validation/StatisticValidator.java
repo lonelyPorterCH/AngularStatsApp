@@ -73,8 +73,8 @@ public class StatisticValidator {
     }
 
     public void validateChartType(String chartType) {
-        if (!"line".equals(chartType) && !"bar".equals(chartType)) {
-            throw new InvalidDataPointException("Chart type must be line or bar");
+        if (!"line".equals(chartType) && !"bar".equals(chartType) && !"pie".equals(chartType)) {
+            throw new InvalidDataPointException("Chart type must be line, bar or pie");
         }
     }
 

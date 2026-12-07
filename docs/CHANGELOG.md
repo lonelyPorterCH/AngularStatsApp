@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.1] - 2026-12-06
+
+### Added
+
+- Pie charts: one slice per dataset, summing recorded values, with dataset colors, totals and percentage-share tooltips.
+- Select Pie when creating a chart or in Chart display settings; existing measurements remain unchanged.
+
+### Changed
+
+- Pie charts ignore axes, smoothing, gap filling, trend and stacking; aggregate slices do not select individual points.
+- Show an explicit message for empty pie charts or invalid/negative values.
+- Remove the obsolete chart-level smoothing client and its test; update stale tests to the current dataset smoothing and settings APIs.
+- Remove the obsolete Angular starter-page test and isolate chart mocks for full-suite execution.
+
 ## [2.7.0] - 2026-11-23
 
 ### Added

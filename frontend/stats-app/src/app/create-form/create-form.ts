@@ -52,7 +52,7 @@ export class CreateForm implements OnInit {
     }, {updateOn: 'blur', validators: yAxisBoundsValidator});
   }
 
-  onChartTypeChange(chartType: 'line' | 'bar'): void {
+  onChartTypeChange(chartType: NonNullable<Stat['chartType']>): void {
     if (chartType !== 'bar') return;
     const control = this.statForm.get('stacked');
     if (control?.pristine) control.setValue(true);

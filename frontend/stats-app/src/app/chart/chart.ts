@@ -1,4 +1,4 @@
-import {AfterViewInit, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, viewChild} from '@angular/core';
+import {AfterViewInit, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, signal, viewChild} from '@angular/core';
 import {Chart, ChartDataset, ChartOptions, registerables, TooltipItem} from 'chart.js';
 import 'chartjs-adapter-luxon';
 import {DateTime} from 'luxon';
@@ -294,7 +294,7 @@ function createScales(context: ChartContext): ChartOptions<'line' | 'bar'>['scal
 
 @Component({
   selector: 'app-chart',
-  template: '<canvas #canvas></canvas>',
+  template: '@if (chartError()) { <p role="alert">{{ chartError() }}</p> } <canvas #canvas [hidden]="!!chartError()"></canvas>',
   styleUrl: './chart.css'
 })
 export class ChartComponent implements OnChanges, AfterViewInit, OnDestroy {
@@ -302,7 +302,8 @@ export class ChartComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() stat!: Stat;
   @Output() pointClick = new EventEmitter<ChartPointClickEvent>();
   canvas = viewChild.required<ElementRef>('canvas');
-  private chart?: Chart<'line' | 'bar', ChartCoordinate[]>;
+  readonly chartError = signal('');
+  private chart?: Chart<'line' | 'bar', ChartCoordinate[]> | Chart<'pie', number[]>;
   private viewInitialized = false;
 
   ngAfterViewInit(): void {
@@ -323,6 +324,12 @@ export class ChartComponent implements OnChanges, AfterViewInit, OnDestroy {
   private buildChart(): void {
     if (!this.stat) return;
     this.chart?.destroy();
+    this.chart = undefined;
+    this.chartError.set('');
+    if (this.stat.chartType === 'pie') {
+      this.buildPieChart();
+      return;
+    }
     const context = createChartContext(this.stat);
     this.chart = new Chart<'line' | 'bar', ChartCoordinate[]>(this.canvas().nativeElement, {
       type: context.bar ? 'bar' : 'line',
@@ -363,6 +370,52 @@ export class ChartComponent implements OnChanges, AfterViewInit, OnDestroy {
           }
         },
         scales: createScales(context)
+      }
+    });
+  }
+
+  private buildPieChart(): void {
+    const values = this.stat.datasets.map(dataset =>
+      dataset.dataPoints.map(point => this.stat.yAxisFormat === 'pace'
+        ? parseYAxisValue(point.y, this.stat) : point.y.trim() ? Number(point.y) : Number.NaN));
+    const totals = values.map(points => points.reduce((sum, value) => sum + value, 0));
+    const total = totals.reduce((sum, value) => sum + value, 0);
+    if (values.flat().some(value => !Number.isFinite(value) || value < 0) || !Number.isFinite(total)) {
+      this.chartError.set('Pie charts require finite, non-negative values. Correct the values in Manage data.');
+      return;
+    }
+    if (total === 0) {
+      this.chartError.set('No positive values to display. Add data in Manage data.');
+      return;
+    }
+    const countFormat = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2});
+    this.chart = new Chart<'pie', number[]>(this.canvas().nativeElement, {
+      type: 'pie',
+      data: {
+        labels: this.stat.datasets.map(dataset => dataset.label),
+        datasets: [{
+          data: totals,
+          backgroundColor: this.stat.datasets.map((dataset, index) =>
+            `rgb(${dataset.color || DEFAULT_DATASET_COLORS[index % DEFAULT_DATASET_COLORS.length]} / 0.85)`),
+          borderWidth: 1
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {position: 'right'},
+          tooltip: {
+            callbacks: {
+              label: item => {
+                const dataset = this.stat.datasets[item.dataIndex];
+                const value = this.stat.yAxisFormat === 'pace'
+                  ? `${formatPace(item.parsed)} /km` : withUnit(countFormat.format(item.parsed), dataset.unit);
+                return `${item.label}: ${value} (${countFormat.format(item.parsed / total * 100)}%)`;
+              }
+            }
+          }
+        }
       }
     });
   }

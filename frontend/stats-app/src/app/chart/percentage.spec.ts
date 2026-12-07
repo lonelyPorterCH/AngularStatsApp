@@ -8,7 +8,10 @@ import {StatEdit} from '../stat-edit/stat-edit';
 import {Stat} from '../models/stat';
 import {environment} from '../../environments/environment';
 
-const chartConfig = vi.hoisted(() => vi.fn());
+const chartConfig = vi.hoisted(() => {
+  vi.resetModules();
+  return vi.fn();
+});
 vi.mock('chartjs-adapter-luxon', () => ({}));
 vi.mock('chart.js', () => ({
   registerables: [],
@@ -105,13 +108,15 @@ describe('Percentage value format', () => {
     const http = TestBed.inject(HttpTestingController);
     const datasets = [{label: 'Progress', index: 0, dataPoints: [{x: '2026-11-16', y: '10'}]}];
     component.stat.set({...stat, yAxisFormat: 'number', datasets, yAxisMin: 0, yAxisMax: 100});
-    component.onYAxisFormatChange('percentage');
+    component.yAxisForm.setValue({yAxisFormat: 'percentage', yAxisMin: 0, yAxisMax: 100});
+    component.yAxisForm.markAsDirty();
+    component.onYAxisSave();
     const request = http.expectOne(`${environment.apiBaseUrl}/progress/y-axis-format`);
     expect(request.request.method).toBe('PATCH');
     expect(request.request.body).toEqual({yAxisFormat: 'percentage'});
     request.flush(null);
     expect(component.stat()).toMatchObject({yAxisFormat: 'percentage', yAxisMin: 0, yAxisMax: 100, datasets});
-    expect(component.yAxisFormatSaving()).toBe(false);
+    expect(component.yAxisSaving()).toBe(false);
     http.verify();
   });
 });

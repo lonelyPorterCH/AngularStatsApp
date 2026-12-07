@@ -119,6 +119,22 @@ describe('StatEdit settings sections', () => {
     http.verify();
   });
 
+  it('saves Pie without changing hidden trend and stacking preferences', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.stat.set({...stat, effortComparison: true, stacked: true});
+    component.chartDisplayForm.setValue({chartType: 'pie', effortComparison: false, stacked: false});
+    component.chartDisplayForm.markAsDirty();
+    component.onChartDisplaySave();
+    const request = http.expectOne(`${environment.apiBaseUrl}/weight/chart-type`);
+    expect(request.request.body).toEqual({chartType: 'pie'});
+    request.flush(null);
+    expect(component.stat()).toMatchObject({chartType: 'pie', effortComparison: true, stacked: true});
+    expect(component.chartDisplayForm.pristine).toBe(true);
+    http.expectNone(`${environment.apiBaseUrl}/weight/effort-comparison`);
+    http.expectNone(`${environment.apiBaseUrl}/weight/stacked`);
+    http.verify();
+  });
+
   it('retains confirmed chart display changes if a later save fails', () => {
     const http = TestBed.inject(HttpTestingController);
     const stackable: Stat = {...stat, datasets: [

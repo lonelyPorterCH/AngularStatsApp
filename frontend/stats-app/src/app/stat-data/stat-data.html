@@ -11,7 +11,11 @@
 <div class="chart-container">
   <app-chart [stat]="stat()!" (pointClick)="onChartPointClick($event)"></app-chart>
 </div>
+@if (stat()!.chartType === 'pie') {
+<p>Pie slices show dataset totals. Use Edit / Delete Point to change individual recorded values.</p>
+} @else {
 <p>Click a recorded point in the chart to edit or delete it.</p>
+}
 @if (stat()!.yAxisFormat === 'percentage') {
 <div class="entry-mode">
   <span>Enter values as</span>

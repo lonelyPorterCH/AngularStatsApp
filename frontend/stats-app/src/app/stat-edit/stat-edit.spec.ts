@@ -50,7 +50,7 @@ describe('StatEdit', () => {
   });
 
   const stat: Stat = {id: 'weight', title: 'weight', xAxisName: 'Date', yAxisName: 'kg',
-    reverse: false, smoothing: true, datasets: []};
+    reverse: false, datasets: []};
 
   it('renders all display settings on the edit page and links back to this chart', async () => {
     component.stat.set(stat);
@@ -60,7 +60,7 @@ describe('StatEdit', () => {
     const settings = page.querySelector('[aria-label="Chart display settings"]')!;
     expect(settings).toBeTruthy();
     expect(settings.querySelectorAll('mat-select')).toHaveLength(1);
-    expect(settings.querySelectorAll('mat-slide-toggle')).toHaveLength(3);
+    expect(settings.querySelectorAll('mat-slide-toggle')).toHaveLength(2);
     const yAxis = page.querySelector('[aria-label="Y axis settings"]')!;
     expect(yAxis.querySelectorAll('mat-select')).toHaveLength(1);
     expect(yAxis.querySelector('input[formControlName="yAxisMin"]')).toBeTruthy();

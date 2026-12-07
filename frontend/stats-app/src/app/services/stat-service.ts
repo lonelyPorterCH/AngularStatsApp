@@ -61,10 +61,6 @@ export class StatService {
     return this.http.patch<void>(`${this.baseUrl}/${id}/archived`, {});
   }
 
-  setSmoothing(id: string, smoothing: boolean): Observable<void> {
-    return this.http.patch<void>(`${this.baseUrl}/${id}/smoothing`, {smoothing});
-  }
-
   setEffortComparison(id: string, effortComparison: boolean): Observable<void> {
     return this.http.patch<void>(`${this.baseUrl}/${id}/effort-comparison`, {effortComparison});
   }
@@ -77,7 +73,7 @@ export class StatService {
     return this.http.patch<void>(`${this.baseUrl}/${id}/percentage-input-mode`, {percentageInputMode});
   }
 
-  setChartType(id: string, chartType: 'line' | 'bar'): Observable<void> {
+  setChartType(id: string, chartType: NonNullable<Stat['chartType']>): Observable<void> {
     return this.http.patch<void>(`${this.baseUrl}/${id}/chart-type`, {chartType});
   }
 
