@@ -3,7 +3,6 @@ package ch.lonelyporter.statsapp.service;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.PlayerScoreUpdate;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
-import ch.lonelyporter.statsapp.integration.scoresaber.PlayerScoreHistoryUpdate;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresaberApiAdapter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -88,11 +87,12 @@ class ScoreServiceTest {
                 currentMetadata);
         when(scoreRepository.mostRecentScoreDate(first.id())).thenReturn(Optional.empty());
         when(scoreRepository.mostRecentScoreDate(second.id())).thenReturn(Optional.of(scoreDate));
-        when(apiAdapter.loadScoreHistoryForUpdate(first.id(), LocalDateTime.MIN))
-                .thenReturn(new PlayerScoreHistoryUpdate(List.of(newScore), List.of(currentMetadata)));
-        when(apiAdapter.loadScoreHistoryForUpdate(second.id(), scoreDate))
-                .thenReturn(new PlayerScoreHistoryUpdate(List.of(), List.of(currentMetadata)));
+        when(apiAdapter.loadScores(first.id())).thenReturn(List.of(newScore));
+        when(apiAdapter.loadScores(second.id())).thenReturn(List.of(newScore));
         when(scoreRepository.getAllLeaderboardMetadata()).thenReturn(List.of(oldMetadata));
+        when(scoreRepository.getAllPlayerIds()).thenReturn(List.of(first.id()));
+        when(scoreRepository.loadScores(first.id())).thenReturn(List.of(
+                new Score("song", "mapper", 6, 99, 1475, 1, scoreDate, "hash", null, false)));
 
         ScoreUpdateSummary summary = new ScoreService(scoreRepository, apiAdapter)
                 .updateAllScores(List.of(second, first), true);
@@ -109,12 +109,74 @@ class ScoreServiceTest {
     }
 
     @Test
+    void refreshUsesOlderHistoryForMetadataButAddsOnlyScoresAfterLatestDate() {
+        Player player = new Player("player-1", "First", "CH", 1);
+        LocalDateTime latest = LocalDateTime.of(2026, 11, 5, 12, 0);
+        LeaderboardMetadata oldLeaderboard = new LeaderboardMetadata(1, "old", "old song", "mapper", 6, null);
+        LeaderboardMetadata newLeaderboard = new LeaderboardMetadata(2, "new", "new song", "mapper", 7, null);
+        ScoreRecord older = new ScoreRecord(
+                new ScoreEvent(1, latest.minusDays(1), 1, 90, "old", false), oldLeaderboard);
+        ScoreRecord boundary = new ScoreRecord(
+                new ScoreEvent(1, latest, 2, 91, "old", false), oldLeaderboard);
+        ScoreRecord newer = new ScoreRecord(
+                new ScoreEvent(2, latest.plusDays(1), 3, 92, "new", false), newLeaderboard);
+        when(scoreRepository.mostRecentScoreDate(player.id())).thenReturn(Optional.of(latest));
+        when(apiAdapter.loadScores(player.id())).thenReturn(List.of(older, boundary, newer));
+        when(scoreRepository.getAllLeaderboardMetadata()).thenReturn(List.of(oldLeaderboard));
+        when(scoreRepository.getAllPlayerIds()).thenReturn(List.of(player.id()));
+        when(scoreRepository.loadScores(player.id())).thenReturn(List.of(
+                new Score("old song", "mapper", 6, 90, 1, 1, latest.minusDays(1), "old", null, false)));
+
+        var summary = new ScoreService(scoreRepository, apiAdapter).updateAllScores(List.of(player), true);
+
+        assertThat(summary.players()).containsExactly(new PlayerScoreUpdate(player.id(), "First", 1));
+        verify(scoreRepository).addScores(List.of(newer), player.id());
+        verify(scoreRepository).refreshLeaderboardMetadata(List.of(oldLeaderboard, newLeaderboard));
+    }
+
+    @Test
+    void refreshRejectsMissingCachedLeaderboardInsteadOfReportingSuccess() {
+        Player player = new Player("player-1", "First", "CH", 1);
+        List<Player> players = List.of(player);
+        ScoreService scoreService = new ScoreService(scoreRepository, apiAdapter);
+        LeaderboardMetadata cached = new LeaderboardMetadata(1, "hash", "song", "mapper", 6, null);
+
+        when(scoreRepository.mostRecentScoreDate(player.id())).thenReturn(Optional.empty());
+        when(apiAdapter.loadScores(player.id())).thenReturn(List.of());
+        when(scoreRepository.getAllLeaderboardMetadata()).thenReturn(List.of(cached));
+        when(scoreRepository.getAllPlayerIds()).thenReturn(List.of(player.id()));
+        when(scoreRepository.loadScores(player.id())).thenReturn(List.of(
+                new Score("song", "mapper", 6, 90, 1, 1, LocalDateTime.of(2026, 1, 1, 0, 0),
+                        "hash", null, false)));
+
+        assertThatThrownBy(() -> scoreService
+                .updateAllScores(players, true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("did not include cached leaderboards");
+        verify(scoreRepository, never()).refreshLeaderboardMetadata(anyList());
+    }
+
+    @Test
+    void refreshIgnoresUnreferencedCachedLeaderboardsFromEarlierUnrankedHistory() {
+        Player player = new Player("player-1", "First", "CH", 1);
+        LeaderboardMetadata unreferenced = new LeaderboardMetadata(2, "hash", "song", "mapper", 0, null);
+        when(scoreRepository.mostRecentScoreDate(player.id())).thenReturn(Optional.empty());
+        when(apiAdapter.loadScores(player.id())).thenReturn(List.of());
+        when(scoreRepository.getAllLeaderboardMetadata()).thenReturn(List.of(unreferenced));
+
+        var summary = new ScoreService(scoreRepository, apiAdapter).updateAllScores(List.of(player), true);
+
+        assertThat(summary.leaderboardsChecked()).isZero();
+        verify(scoreRepository).refreshLeaderboardMetadata(List.of());
+    }
+
+    @Test
     void scoresOnlyUpdateSkipsFullHistoryScanAndLeaderboardRefresh() {
         Player player = new Player("player-1", "First", "CH", 1);
         LocalDateTime latest = LocalDateTime.of(2026, 11, 5, 12, 0);
         List<ScoreRecord> newScores = List.of();
         when(scoreRepository.mostRecentScoreDate(player.id())).thenReturn(Optional.of(latest));
-        when(apiAdapter.loadScoresStarting(player.id(), latest)).thenReturn(newScores);
+        when(apiAdapter.loadScores(player.id(), latest)).thenReturn(newScores);
 
         ScoreUpdateSummary summary = new ScoreService(scoreRepository, apiAdapter)
                 .updateAllScores(List.of(player), false);
@@ -125,7 +187,6 @@ class ScoreServiceTest {
         assertThat(summary.leaderboardsChecked()).isZero();
         verify(scoreRepository).addScores(newScores, player.id());
         verify(scoreRepository, never()).refreshLeaderboardMetadata(org.mockito.ArgumentMatchers.anyList());
-        verify(apiAdapter, never()).loadScoreHistoryForUpdate(
-                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
+        verify(apiAdapter, never()).loadScores(org.mockito.ArgumentMatchers.anyString());
     }
 }

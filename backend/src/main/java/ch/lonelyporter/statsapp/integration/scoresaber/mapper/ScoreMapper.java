@@ -17,13 +17,6 @@ public final class ScoreMapper {
                 .toList();
     }
 
-    public static List<LeaderboardMetadata> mapLeaderboards(List<PlayerScoresDto.PlayerScore> playerScores) {
-        return playerScores.stream()
-                .map(PlayerScoresDto.PlayerScore::leaderboard)
-                .map(ScoreMapper::mapLeaderboard)
-                .toList();
-    }
-
     public static TopScore mapTopScore(PlayerScoresDto.PlayerScore playerScore) {
         double accuracy = PercentageMapper.toAccuracyPercentage(playerScore);
 

@@ -7,6 +7,7 @@ import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
 import ch.lonelyporter.statsapp.integration.scoresaber.mapper.PlayerMapper;
 import ch.lonelyporter.statsapp.integration.scoresaber.mapper.ScoreMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
@@ -22,20 +23,35 @@ public class ScoresaberApiAdapter {
     private static final int PAGE_SIZE = 100;
     private static final long SCORE_PAGE_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
     private final RestClient restClient;
-    private final ScoresaberEndpoints endpoints;
+    private final String scoresPath;
+    private final String playerDetailsPath;
     private long nextScorePageRequestNanos;
 
-    public ScoresaberApiAdapter(RestClient restClient, ScoresaberEndpoints endpoints) {
+    public ScoresaberApiAdapter(RestClient restClient,
+                                @Value("${scoresaber.scores-path}") String scoresPath,
+                                @Value("${scoresaber.player-details-path}") String playerDetailsPath) {
         this.restClient = restClient;
-        this.endpoints = endpoints;
+        this.scoresPath = scoresPath;
+        this.playerDetailsPath = playerDetailsPath;
     }
 
-    public List<ScoreRecord> loadScoresStarting(String playerId, LocalDateTime startDate) {
+    /**
+     * Loads all ranked scores after startDate from a player's ScoreSaber history.
+     *
+     * @param startDate exclusive lower bound for score timestamps in UTC
+     * @param playerId  ScoreSaber player ID
+     * @return ranked scores after the exclusive lower bound
+     */
+    public List<ScoreRecord> loadScores(String playerId, LocalDateTime startDate) {
         int page = 1;
         boolean loadNextPage = true;
         List<PlayerScoresDto.PlayerScore> result = new ArrayList<>();
+
         while (loadNextPage) {
             PlayerScoresDto response = readPage(playerId, page++);
+            if (response.metadata() == null) {
+                throw new IllegalStateException("ScoreSaber omitted pagination metadata for player " + playerId);
+            }
             List<PlayerScoresDto.PlayerScore> playerScores = response.data() == null ? List.of() : response.data();
             List<PlayerScoresDto.PlayerScore> scoresAfter = playerScores.stream()
                     .filter(score -> score.score().createdAt().atOffset(java.time.ZoneOffset.UTC)
@@ -44,44 +60,25 @@ public class ScoresaberApiAdapter {
             result.addAll(scoresAfter);
             loadNextPage = playerScores.size() == scoresAfter.size()
                     && !playerScores.isEmpty()
-                    && response.metadata() != null
                     && page <= response.metadata().totalPages();
         }
         return ScoreMapper.map(result);
     }
 
-    public PlayerScoreHistoryUpdate loadScoreHistoryForUpdate(String playerId, LocalDateTime startDate) {
-        List<PlayerScoresDto.PlayerScore> history = new ArrayList<>();
-        int page = 1;
-        int totalPages;
-        do {
-            PlayerScoresDto response = readPage(playerId, page);
-            if (response.metadata() == null) {
-                throw new IllegalStateException("ScoreSaber omitted pagination metadata for player " + playerId);
-            }
-            totalPages = response.metadata().totalPages();
-            List<PlayerScoresDto.PlayerScore> pageScores = response.data() == null ? List.of() : response.data();
-            if (pageScores.isEmpty()) {
-                break;
-            }
-            history.addAll(pageScores);
-            page++;
-        } while (page <= totalPages);
-
-        List<ScoreRecord> rankedScores = ScoreMapper.map(history);
-        List<ScoreRecord> newScores = rankedScores.stream()
-                .filter(score -> score.event().timeSet().isAfter(startDate))
-                .toList();
-        Map<LeaderboardKey, LeaderboardMetadata> leaderboards = new LinkedHashMap<>();
-        ScoreMapper.mapLeaderboards(history).forEach(metadata ->
-                leaderboards.put(keyFor(metadata), metadata));
-        return new PlayerScoreHistoryUpdate(newScores, new ArrayList<>(leaderboards.values()));
+    /**
+     * Loads all ranked scores from a player's full ScoreSaber history.
+     *
+     * @param playerId ScoreSaber player ID
+     * @return ranked scores from all history pages
+     */
+    public List<ScoreRecord> loadScores(String playerId) {
+        return loadScores(playerId, LocalDateTime.MIN);
     }
 
     public List<TopScore> loadTopScores(String playerId) {
         awaitScoreSaberRequestSlot();
         PlayerScoresDto response = Objects.requireNonNull(restClient.get()
-                .uri(uriBuilder -> uriBuilder.path(endpoints.scoresPath())
+                .uri(uriBuilder -> uriBuilder.path(scoresPath)
                         .queryParam("page", 1)
                         .queryParam("limit", 10)
                         .queryParam("sort", "top")
@@ -101,7 +98,6 @@ public class ScoresaberApiAdapter {
         validateReportedAccuracies(response.data());
         return response.data().stream().map(ScoreMapper::mapTopScore).toList();
     }
-
 
     public List<LeaderboardMetadata> getMaps(double minStars, double maxStars) {
         Map<LeaderboardKey, LeaderboardMetadata> result = new LinkedHashMap<>();
@@ -154,7 +150,7 @@ public class ScoresaberApiAdapter {
     private PlayerScoresDto readPage(String playerId, int page) {
         awaitScoreSaberRequestSlot();
         PlayerScoresDto response = Objects.requireNonNull(restClient.get()
-                .uri(uriBuilder -> uriBuilder.path(endpoints.scoresPath())
+                .uri(uriBuilder -> uriBuilder.path(scoresPath)
                         .queryParam("page", page)
                         .queryParam("limit", PAGE_SIZE)
                         .queryParam("sort", "recent")
@@ -209,7 +205,7 @@ public class ScoresaberApiAdapter {
         awaitScoreSaberRequestSlot();
         try {
             PlayerDetailsDto details = restClient.get()
-                    .uri(endpoints.playerDetailsPath(), playerId)
+                    .uri(playerDetailsPath, playerId)
                     .retrieve()
                     .body(PlayerDetailsDto.class);
             return Optional.ofNullable(details).map(PlayerMapper::map);

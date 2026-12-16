@@ -52,7 +52,7 @@ public class PlayerService {
         try {
             Player player = apiAdapter.getPlayerDetails(playerId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ScoreSaber player not found"));
-            var scores = apiAdapter.loadScoresStarting(playerId, LocalDateTime.MIN);
+            var scores = apiAdapter.loadScores(playerId, LocalDateTime.MIN);
             playerRepository.savePlayer(player);
             scoreRepository.addScores(scores, playerId);
             return player;

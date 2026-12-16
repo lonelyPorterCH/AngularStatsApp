@@ -30,7 +30,7 @@ separate feature/change set, a change after release, or when explicitly requeste
    version = 'X.Y.Z-SNAPSHOT'
    ```
 
-3. **Add a new entry** to `CHANGELOG.md` at the repository root, following this format:
+3. **Add a new entry** to `docs/CHANGELOG.md`, following this format:
    ```markdown
    ## [X.Y.Z] - YYYY-MM-DD
 
@@ -84,6 +84,11 @@ Test should all follow the following concept:
 You don't commit, I commit.
 
 ## Backwards Compatibility
+
+Local development data is a copy of the NAS data, which the user keeps as the backup. When the user asks to modify
+local development data, do not ask whether a backup exists. NAS data is handled by the user entirely, and not accessible
+from the dev machine, there is no need to try to adapt data on the NAS, the user knows when data on the NAS needs
+updating.
 
 There is no need to leave code just for backwards compatibility, when changing something removes an endpoint, makes a
 method no longer needed or similar, remove it, everything is deployed at the same time.

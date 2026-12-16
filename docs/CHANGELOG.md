@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.3] - 2026-12-16
+
+### Changed
+
+- Refresh leaderboard metadata only for ranked ScoreSaber scores.
+- Reject score-history responses that omit pagination metadata instead of returning incomplete results.
+
 ## [2.7.2] - 2026-12-07
 
 ### Added

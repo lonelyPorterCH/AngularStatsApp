@@ -1,13 +1,17 @@
 package ch.lonelyporter.statsapp.integration.scoresaber;
 
 import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.SongDifficulty;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -18,11 +22,34 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class ScoresaberApiAdapterTest {
     @Test
+    void configuredClientUsesScoresaberEndpoints() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://scoresaber.com/api/v2/players/123"))
+                .andRespond(withSuccess("""
+                        {"id":"123","name":"Player","country":"CH","stats":{"rank":42}}
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://scoresaber.com/api/v2/players/123/scores?page=1&limit=10&sort=top"))
+                .andRespond(withSuccess(pageOne(), MediaType.APPLICATION_JSON));
+
+        new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withUserConfiguration(ScoresConfiguration.class, ScoresaberApiAdapter.class)
+                .withBean(RestClient.Builder.class, () -> builder)
+                .run(context -> {
+                    ScoresaberApiAdapter adapter = context.getBean(ScoresaberApiAdapter.class);
+                    assertThat(adapter.getPlayerDetails("123")).hasValueSatisfying(
+                            player -> assertThat(player.name()).isEqualTo("Player"));
+                    assertThat(adapter.loadTopScores("123")).hasSize(1);
+                });
+        server.verify();
+    }
+
+    @Test
     void mapsPaginateAndFilterEachLeaderboardIncludingRangeBoundaries() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        ScoresaberApiAdapter adapter = new ScoresaberApiAdapter(builder.build(),
-                new ScoresaberEndpoints("/scores", "/players"));
+        ScoresaberApiAdapter adapter = createAdapter(builder);
         String base = "https://scoresaber.test/api/v2/maps?page=%d&limit=14&sortDirection=desc&minStars=7.0&maxStars=7.5";
         server.expect(requestTo(base.formatted(1))).andRespond(withSuccess("""
                 {"data":[{"id":1719815,"hash":"HASH","songName":"Song","levelAuthorName":"Mapper","leaderboards":[
@@ -48,8 +75,7 @@ class ScoresaberApiAdapterTest {
     void mapsRejectMissingPaginationInsteadOfReturningIncompletePlaylist() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        ScoresaberApiAdapter adapter = new ScoresaberApiAdapter(builder.build(),
-                new ScoresaberEndpoints("/scores", "/players"));
+        ScoresaberApiAdapter adapter = createAdapter(builder);
         server.expect(requestTo("https://scoresaber.test/api/v2/maps?page=1&limit=14&sortDirection=desc&minStars=7.0&maxStars=7.5"))
                 .andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
         assertThatThrownBy(() -> adapter.getMaps(7, 7.5)).isInstanceOf(IllegalStateException.class);
@@ -60,8 +86,7 @@ class ScoresaberApiAdapterTest {
     void topScoresRequestsTenByPpAndFetchesAgainInsteadOfCachingOrPersistingPp() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        ScoresaberApiAdapter adapter = new ScoresaberApiAdapter(builder.build(),
-                new ScoresaberEndpoints("/api/v2/players/{playerId}/scores", "/api/v2/players/{playerId}"));
+        ScoresaberApiAdapter adapter = createAdapter(builder);
         for (String page : new String[]{pageOne(), pageOne().replace("0.90", "0.91")}) {
             server.expect(requestTo("https://scoresaber.test/api/v2/players/123/scores?page=1&limit=10&sort=top"))
                     .andExpect(header("Cache-Control", "no-cache, no-store"))
@@ -83,8 +108,7 @@ class ScoresaberApiAdapterTest {
     void topScoreFailuresAndMissingDataAreNotReportedAsSuccessfulEmptyResults() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        ScoresaberApiAdapter adapter = new ScoresaberApiAdapter(builder.build(),
-                new ScoresaberEndpoints("/api/v2/players/{playerId}/scores", "/api/v2/players/{playerId}"));
+        ScoresaberApiAdapter adapter = createAdapter(builder);
         String url = "https://scoresaber.test/api/v2/players/123/scores?page=1&limit=10&sort=top";
         server.expect(requestTo(url)).andRespond(withServerError());
         server.expect(requestTo(url)).andRespond(withSuccess("{\"data\":null}", MediaType.APPLICATION_JSON));
@@ -105,8 +129,7 @@ class ScoresaberApiAdapterTest {
     void rejectsTopScoreEntriesMissingTheirScoreOrLeaderboardAtTheApiBoundary() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        ScoresaberApiAdapter adapter = new ScoresaberApiAdapter(builder.build(),
-                new ScoresaberEndpoints("/api/v2/players/{playerId}/scores", "/api/v2/players/{playerId}"));
+        ScoresaberApiAdapter adapter = createAdapter(builder);
         String url = "https://scoresaber.test/api/v2/players/123/scores?page=1&limit=10&sort=top";
         String validScore = """
                 {"id":10,"accuracy":0.9,"modifiedScore":900,"createdAt":"2022-01-19T19:09:08Z","mods":[]}
@@ -144,32 +167,75 @@ class ScoresaberApiAdapterTest {
     }
 
     @Test
-    void fullHistoryScanReadsEveryPageButReturnsOnlyNewRankedEventsAndAllLeaderboardMetadata() {
+    void fullHistoryScanReturnsRankedScoresFromEveryPage() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        ScoresaberApiAdapter adapter = new ScoresaberApiAdapter(
-                builder.build(),
-                new ScoresaberEndpoints("/api/v2/players/{playerId}/scores", "/api/v2/players/{playerId}"));
+        ScoresaberApiAdapter adapter = createAdapter(builder);
         server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent"))
                 .andRespond(withSuccess(pageOne(), MediaType.APPLICATION_JSON));
         server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=2&limit=100&sort=recent"))
                 .andRespond(withSuccess(pageTwo(), MediaType.APPLICATION_JSON));
 
-        PlayerScoreHistoryUpdate result = adapter.loadScoreHistoryForUpdate(
-                "player-1", LocalDateTime.of(2022, 1, 20, 0, 0));
+        List<ScoreRecord> result = adapter.loadScores("player-1");
 
         server.verify();
-        assertThat(result.newScores()).hasSize(1);
-        assertThat(result.newScores().getFirst().event().accuracy()).isEqualTo(95.0);
-        assertThat(result.newScores().getFirst().event().noFail()).isTrue();
-        assertThat(result.leaderboards()).hasSize(2);
-        assertThat(result.leaderboards()).extracting(LeaderboardMetadata::leaderboardId)
-                .containsExactly(1475L, 2000L);
-        assertThat(result.leaderboards()).extracting(LeaderboardMetadata::stars).containsExactly(7.5, 0.0);
-        assertThat(result.newScores().getFirst().leaderboard().difficulty())
+        assertThat(result).hasSize(2);
+        assertThat(result).extracting(score -> score.event().accuracy()).containsExactly(90.0, 95.0);
+        assertThat(result.get(1).event().noFail()).isTrue();
+        assertThat(result).extracting(score -> score.leaderboard().leaderboardId()).containsOnly(1475L);
+        assertThat(result.get(1).leaderboard().difficulty())
                 .isEqualTo(new SongDifficulty("Standard", SongDifficulty.Level.HARD));
-        assertThat(result.leaderboards().get(1).difficulty())
-                .isEqualTo(new SongDifficulty("OneSaber", SongDifficulty.Level.EXPERT_PLUS));
+    }
+
+    @Test
+    void incrementalScanAlsoExcludesUnrankedScores() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ScoresaberApiAdapter adapter = createAdapter(builder);
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent"))
+                .andRespond(withSuccess(pageOne(), MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=2&limit=100&sort=recent"))
+                .andRespond(withSuccess(pageTwo(), MediaType.APPLICATION_JSON));
+
+        List<ScoreRecord> scores = adapter.loadScores("player-1", LocalDateTime.of(2022, 1, 18, 0, 0));
+
+        assertThat(scores).extracting(score -> score.leaderboard().leaderboardId()).containsExactly(1475L, 1475L);
+        server.verify();
+    }
+
+    @Test
+    void scoreHistoryOverloadsRejectMissingPaginationMetadata() {
+        LocalDateTime startDate = LocalDateTime.of(2022, 1, 1, 0, 0);
+
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ScoresaberApiAdapter adapter = createAdapter(builder);
+        String url = "https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent";
+        server.expect(requestTo(url)).andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> adapter.loadScores("player-1"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("pagination metadata");
+        assertThatThrownBy(() -> adapter.loadScores("player-1", startDate))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("pagination metadata");
+        server.verify();
+    }
+
+    @Test
+    void incrementalScanStopsAtExclusiveStartDate() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ScoresaberApiAdapter adapter = createAdapter(builder);
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent"))
+                .andRespond(withSuccess(pageOne(), MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.loadScores("player-1", LocalDateTime.of(2022, 1, 19, 19, 9, 8))).isEmpty();
+        server.verify();
+    }
+
+    private static ScoresaberApiAdapter createAdapter(RestClient.Builder builder) {
+        return new ScoresaberApiAdapter(builder.build(),
+                "/api/v2/players/{playerId}/scores", "/api/v2/players/{playerId}");
     }
 
     private static String pageOne() {

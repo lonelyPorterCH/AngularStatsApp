@@ -43,7 +43,7 @@ class PlayerServiceTest {
     void addPlayerImportsProfileAndScores() {
         List<ScoreRecord> scores = List.of(mock(ScoreRecord.class));
         when(apiAdapter.getPlayerDetails(PLAYER_ID)).thenReturn(Optional.of(player));
-        when(apiAdapter.loadScoresStarting(PLAYER_ID, LocalDateTime.MIN)).thenReturn(scores);
+        when(apiAdapter.loadScores(PLAYER_ID, LocalDateTime.MIN)).thenReturn(scores);
 
         assertThat(service.addPlayer(PLAYER_ID)).isEqualTo(player);
 
@@ -54,7 +54,7 @@ class PlayerServiceTest {
     @Test
     void addPlayerTracksPlayersEvenWithoutRankedScores() {
         when(apiAdapter.getPlayerDetails(PLAYER_ID)).thenReturn(Optional.of(player));
-        when(apiAdapter.loadScoresStarting(PLAYER_ID, LocalDateTime.MIN)).thenReturn(List.of());
+        when(apiAdapter.loadScores(PLAYER_ID, LocalDateTime.MIN)).thenReturn(List.of());
 
         service.addPlayer(PLAYER_ID);
 
@@ -91,14 +91,14 @@ class PlayerServiceTest {
 
         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         verifyNoInteractions(playerRepository);
-        verify(apiAdapter, never()).loadScoresStarting(anyString(), any());
+        verify(apiAdapter, never()).loadScores(anyString(), any());
         verify(scoreRepository, never()).addScores(anyList(), anyString());
     }
 
     @Test
     void addPlayerDoesNotSaveWhenScoreImportFails() {
         when(apiAdapter.getPlayerDetails(PLAYER_ID)).thenReturn(Optional.of(player));
-        when(apiAdapter.loadScoresStarting(PLAYER_ID, LocalDateTime.MIN))
+        when(apiAdapter.loadScores(PLAYER_ID, LocalDateTime.MIN))
                 .thenThrow(new RestClientException("ScoreSaber unavailable"));
 
         var exception = assertThrows(ResponseStatusException.class, () -> service.addPlayer(PLAYER_ID));

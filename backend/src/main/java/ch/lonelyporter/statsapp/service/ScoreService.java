@@ -3,7 +3,6 @@ package ch.lonelyporter.statsapp.service;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.PlayerScoreUpdate;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
-import ch.lonelyporter.statsapp.integration.scoresaber.PlayerScoreHistoryUpdate;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresaberApiAdapter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -57,14 +56,17 @@ public class ScoreService {
         for (Player player : players) {
             LocalDateTime startDate = scoreRepository.mostRecentScoreDate(player.id()).orElse(LocalDateTime.MIN);
             if (refreshLeaderboardStars) {
-                PlayerScoreHistoryUpdate history = apiAdapter.loadScoreHistoryForUpdate(player.id(), startDate);
-                logNewScores(player, history.newScores());
-                scoreRepository.addScores(history.newScores(), player.id());
-                playerUpdates.add(new PlayerScoreUpdate(player.id(), player.name(), history.newScores().size()));
-                history.leaderboards().forEach(metadata ->
+                List<ScoreRecord> history = apiAdapter.loadScores(player.id());
+                List<ScoreRecord> newScores = history.stream()
+                        .filter(score -> score.event().timeSet().isAfter(startDate))
+                        .toList();
+                logNewScores(player, newScores);
+                scoreRepository.addScores(newScores, player.id());
+                playerUpdates.add(new PlayerScoreUpdate(player.id(), player.name(), newScores.size()));
+                history.stream().map(ScoreRecord::leaderboard).forEach(metadata ->
                         refreshedLeaderboards.put(keyFor(metadata), metadata));
             } else {
-                List<ScoreRecord> newScores = apiAdapter.loadScoresStarting(player.id(), startDate);
+                List<ScoreRecord> newScores = apiAdapter.loadScores(player.id(), startDate);
                 logNewScores(player, newScores);
                 scoreRepository.addScores(newScores, player.id());
                 playerUpdates.add(new PlayerScoreUpdate(player.id(), player.name(), newScores.size()));
@@ -75,7 +77,14 @@ public class ScoreService {
             return new ScoreUpdateSummary(playerUpdates, false, 0, 0);
         }
 
-        List<LeaderboardMetadata> cachedLeaderboards = scoreRepository.getAllLeaderboardMetadata();
+        Set<LeaderboardKey> savedScoreKeys = new HashSet<>();
+        for (String playerId : scoreRepository.getAllPlayerIds()) {
+            scoreRepository.loadScores(playerId).forEach(score ->
+                    savedScoreKeys.add(new LeaderboardKey(score.leaderboardId(), score.songHash())));
+        }
+        List<LeaderboardMetadata> cachedLeaderboards = scoreRepository.getAllLeaderboardMetadata().stream()
+                .filter(metadata -> savedScoreKeys.contains(keyFor(metadata)))
+                .toList();
         Set<LeaderboardKey> historyKeys = refreshedLeaderboards.keySet();
         List<LeaderboardKey> missingLeaderboards = cachedLeaderboards.stream()
                 .map(ScoreService::keyFor)
