@@ -7,6 +7,7 @@ import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
 import ch.lonelyporter.statsapp.integration.scoresaber.mapper.PlayerMapper;
 import ch.lonelyporter.statsapp.integration.scoresaber.mapper.ScoreMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -98,22 +99,14 @@ public class ScoresaberApiAdapter {
         return response.data().stream().map(ScoreMapper::mapTopScore).toList();
     }
 
+    //TODO: refactor this AI generated Mess, make it more resable, and remove the warning
     public List<LeaderboardMetadata> getMaps(double minStars, double maxStars) {
         Map<LeaderboardKey, LeaderboardMetadata> result = new LinkedHashMap<>();
         int page = 1;
         int totalPages;
         do {
-            awaitScoreSaberRequestSlot();
             int requestedPage = page;
-            MapsDto response = Objects.requireNonNull(restClient.get()
-                    .uri(uriBuilder -> uriBuilder.path("/api/v2/maps")
-                            .queryParam("page", requestedPage)
-                            .queryParam("limit", 14)
-                            .queryParam("sortDirection", "desc")
-                            .queryParam("minStars", minStars)
-                            .queryParam("maxStars", maxStars)
-                            .build())
-                    .retrieve().body(MapsDto.class), "ScoreSaber returned an empty maps response");
+            MapsDto response = readMaps(minStars, maxStars, requestedPage);
             if (response.metadata() == null || response.data() == null
                     || response.metadata().page() != page || response.metadata().totalPages() < 0
                     || (response.metadata().totalPages() < page && !(page == 1
@@ -144,6 +137,20 @@ public class ScoresaberApiAdapter {
             page++;
         } while (page <= totalPages);
         return new ArrayList<>(result.values());
+    }
+
+    private @NonNull MapsDto readMaps(double minStars, double maxStars, int requestedPage) {
+        awaitScoreSaberRequestSlot();
+
+        return Objects.requireNonNull(restClient.get()
+                .uri(uriBuilder -> uriBuilder.path("/api/v2/maps")
+                        .queryParam("page", requestedPage)
+                        .queryParam("limit", 14)
+                        .queryParam("sortDirection", "desc")
+                        .queryParam("minStars", minStars)
+                        .queryParam("maxStars", maxStars)
+                        .build())
+                .retrieve().body(MapsDto.class), "ScoreSaber returned an empty maps response");
     }
 
     private PlayerScoresDto readPage(String playerId, int page) {
