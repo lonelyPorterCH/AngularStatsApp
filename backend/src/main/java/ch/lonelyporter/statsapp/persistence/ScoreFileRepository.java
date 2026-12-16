@@ -1,10 +1,6 @@
 package ch.lonelyporter.statsapp.persistence;
 
-import ch.lonelyporter.statsapp.domain.scores.LeaderboardMetadata;
-import ch.lonelyporter.statsapp.domain.scores.Score;
-import ch.lonelyporter.statsapp.domain.scores.ScoreEvent;
-import ch.lonelyporter.statsapp.domain.scores.ScoreRecord;
-import ch.lonelyporter.statsapp.domain.scores.ScoreRepository;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresProperties;
 import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Repository;

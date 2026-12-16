@@ -1,10 +1,6 @@
 package ch.lonelyporter.statsapp.persistence;
 
-import ch.lonelyporter.statsapp.domain.scores.LeaderboardMetadata;
-import ch.lonelyporter.statsapp.domain.scores.Score;
-import ch.lonelyporter.statsapp.domain.scores.ScoreEvent;
-import ch.lonelyporter.statsapp.domain.scores.ScoreRecord;
-import ch.lonelyporter.statsapp.domain.scores.SongDifficulty;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -47,7 +43,8 @@ class ScoreFileRepositoryFormatTest {
         assertThat(scores).extracting(Score::accuracy).containsExactly(54.0, 61.0, 70.0);
         assertThat(scores).extracting(Score::songName).containsOnly("song");
         assertThat(scores).extracting(Score::stars).containsExactly(6.14, 6.14, 4.65);
-        assertThat(scores).extracting(Score::difficulty).containsOnly(new SongDifficulty("Standard", "Hard"));
+        assertThat(scores).extracting(Score::difficulty)
+                .containsOnly(new SongDifficulty("Standard", SongDifficulty.Level.HARD));
         assertThat(scores).extracting(Score::noFail).containsOnly(true);
         assertThat(reloaded.mostRecentScoreDate("player-1")).contains(FIRST_DATE.plusDays(3));
         assertThat(reloaded.getAllPlayerIds()).containsExactly("player-1");
@@ -69,7 +66,7 @@ class ScoreFileRepositoryFormatTest {
         Score before = repository.loadScores("player-1").getFirst();
 
         repository.refreshLeaderboardMetadata(List.of(new LeaderboardMetadata(1475, HASH, "renamed song",
-                "new author", 8.1, new SongDifficulty("Standard", "Hard"))));
+                "new author", 8.1, new SongDifficulty("Standard", SongDifficulty.Level.HARD))));
 
         Score after = repository.loadScores("player-1").getFirst();
         assertThat(Files.readString(tempDir.resolve("player-1.json"))).isEqualTo(originalEvents);
@@ -99,7 +96,8 @@ class ScoreFileRepositoryFormatTest {
         assertThat(scores).extracting(Score::levelAuthorName).containsOnly("author");
         assertThat(scores).extracting(Score::timeSet).containsExactly(FIRST_DATE, FIRST_DATE.plusDays(2));
         assertThat(scores).extracting(Score::accuracy).containsExactly(88.25, 91.5);
-        assertThat(scores).extracting(Score::difficulty).containsOnly(new SongDifficulty("Standard", "Hard"));
+        assertThat(scores).extracting(Score::difficulty)
+                .containsOnly(new SongDifficulty("Standard", SongDifficulty.Level.HARD));
         assertThat(scores).extracting(Score::noFail).containsExactly(true, false);
     }
 
@@ -134,12 +132,13 @@ class ScoreFileRepositoryFormatTest {
         String originalEvents = Files.readString(tempDir.resolve("player-1.json"));
 
         repository.refreshLeaderboardMetadata(List.of(
-                new LeaderboardMetadata(1475, HASH, "renamed", "renamed", 7.2, new SongDifficulty("OneSaber", "ExpertPlus"))));
+                new LeaderboardMetadata(1475, HASH, "renamed", "renamed", 7.2,
+                        new SongDifficulty("OneSaber", SongDifficulty.Level.EXPERT_PLUS))));
 
         ScoreFileRepository reloaded = createRepository();
         reloaded.readScores();
         Score score = reloaded.loadScores("player-1").getFirst();
-        assertThat(score.difficulty()).isEqualTo(new SongDifficulty("OneSaber", "ExpertPlus"));
+        assertThat(score.difficulty()).isEqualTo(new SongDifficulty("OneSaber", SongDifficulty.Level.EXPERT_PLUS));
         assertThat(score.stars()).isEqualTo(7.2);
         assertThat(score.songName()).isEqualTo("song");
         assertThat(Files.readString(tempDir.resolve("player-1.json"))).isEqualTo(originalEvents);
@@ -154,7 +153,7 @@ class ScoreFileRepositoryFormatTest {
         repository.addScores(List.of(scoreRecord(1475, FIRST_DATE.plusDays(1), 90, 8.1)), "player-1");
 
         assertThat(repository.loadScores("player-1")).extracting(Score::difficulty)
-                .containsOnly(new SongDifficulty("Standard", "Hard"));
+                .containsOnly(new SongDifficulty("Standard", SongDifficulty.Level.HARD));
         assertThat(repository.loadScores("player-1")).extracting(Score::stars).containsOnly(7.2);
     }
 
@@ -176,6 +175,7 @@ class ScoreFileRepositoryFormatTest {
         return new ScoreRecord(
                 new ScoreEvent(leaderboardId, date, date.toInstant(java.time.ZoneOffset.UTC).toEpochMilli(),
                         accuracy, HASH, true),
-                new LeaderboardMetadata(leaderboardId, HASH, "song", "author", stars, new SongDifficulty("Standard", "Hard")));
+                new LeaderboardMetadata(leaderboardId, HASH, "song", "author", stars,
+                        new SongDifficulty("Standard", SongDifficulty.Level.HARD)));
     }
 }

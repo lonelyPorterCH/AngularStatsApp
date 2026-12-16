@@ -1,11 +1,10 @@
 package ch.lonelyporter.statsapp.service;
 
-import ch.lonelyporter.statsapp.domain.scores.Player;
-import ch.lonelyporter.statsapp.domain.scores.PlayerRepository;
-import ch.lonelyporter.statsapp.domain.scores.ScoreRepository;
+import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
+import ch.lonelyporter.statsapp.domain.scoresaber.player.PlayerRepository;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRepository;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresaberApiAdapter;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
@@ -15,9 +14,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+@Slf4j
 @Service
 public class PlayerService {
-    private static final Logger log = LoggerFactory.getLogger(PlayerService.class);
     private final PlayerRepository playerRepository;
     private final ScoreRepository scoreRepository;
     private final ScoresaberApiAdapter apiAdapter;

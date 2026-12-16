@@ -1,7 +1,7 @@
 package ch.lonelyporter.statsapp.integration.scoresaber;
 
-import ch.lonelyporter.statsapp.domain.scores.LeaderboardMetadata;
-import ch.lonelyporter.statsapp.domain.scores.SongDifficulty;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.SongDifficulty;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -10,10 +10,10 @@ import org.springframework.web.client.RestClient;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class ScoresaberApiAdapterTest {
@@ -39,7 +39,8 @@ class ScoresaberApiAdapterTest {
 
         var result = adapter.getMaps(7, 7.5);
         assertThat(result).extracting(LeaderboardMetadata::leaderboardId).containsExactly(1L, 4L);
-        assertThat(result.get(1).difficulty()).isEqualTo(new SongDifficulty("OneSaber", "ExpertPlus"));
+        assertThat(result.get(1).difficulty())
+                .isEqualTo(new SongDifficulty("OneSaber", SongDifficulty.Level.EXPERT_PLUS));
         server.verify();
     }
 
@@ -88,10 +89,57 @@ class ScoresaberApiAdapterTest {
         server.expect(requestTo(url)).andRespond(withServerError());
         server.expect(requestTo(url)).andRespond(withSuccess("{\"data\":null}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(url)).andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(
+                pageOne().replace("0.90", "1e309"), MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> adapter.loadTopScores("123")).isInstanceOf(org.springframework.web.client.RestClientException.class);
         assertThatThrownBy(() -> adapter.loadTopScores("123")).isInstanceOf(IllegalStateException.class);
         assertThat(adapter.loadTopScores("123")).isEmpty();
+        assertThatThrownBy(() -> adapter.loadTopScores("123"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("non-finite");
+        server.verify();
+    }
+
+    @Test
+    void rejectsTopScoreEntriesMissingTheirScoreOrLeaderboardAtTheApiBoundary() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ScoresaberApiAdapter adapter = new ScoresaberApiAdapter(builder.build(),
+                new ScoresaberEndpoints("/api/v2/players/{playerId}/scores", "/api/v2/players/{playerId}"));
+        String url = "https://scoresaber.test/api/v2/players/123/scores?page=1&limit=10&sort=top";
+        String validScore = """
+                {"id":10,"accuracy":0.9,"modifiedScore":900,"createdAt":"2022-01-19T19:09:08Z","mods":[]}
+                """.trim();
+        String validLeaderboard = """
+                {"id":1475,"difficulty":{"difficulty":5,"gameMode":"SoloStandard"},
+                 "map":{"hash":"song-hash","songName":"Song","levelAuthorName":"Mapper"},
+                 "maxScore":1000,"realm":{"leaderboardStatus":"RANKED","stars":7.5}}
+                """.trim();
+        String missingCreatedAtScore = validScore.replace(
+                "\"createdAt\":\"2022-01-19T19:09:08Z\",", "");
+        String leaderboardWithoutMap = validLeaderboard.replace(
+                "\"map\":{\"hash\":\"song-hash\",\"songName\":\"Song\",\"levelAuthorName\":\"Mapper\"},", "");
+        String leaderboardWithoutHash = validLeaderboard.replace("\"hash\":\"song-hash\",", "");
+        String[] invalidEntries = {
+                "null",
+                "{\"score\":null,\"leaderboard\":" + validLeaderboard + "}",
+                "{\"score\":" + validScore + ",\"leaderboard\":null}",
+                "{\"score\":" + missingCreatedAtScore + ",\"leaderboard\":" + validLeaderboard + "}",
+                "{\"score\":" + validScore + ",\"leaderboard\":" + leaderboardWithoutMap + "}",
+                "{\"score\":" + validScore + ",\"leaderboard\":" + leaderboardWithoutHash + "}"
+        };
+        for (String invalidEntry : invalidEntries) {
+            server.expect(requestTo(url))
+                    .andRespond(withSuccess("{\"data\":[" + invalidEntry + "]}", MediaType.APPLICATION_JSON));
+        }
+        for (String invalidEntry : invalidEntries) {
+            assertThatThrownBy(() -> adapter.loadTopScores("123"))
+                    .as("invalid entry: %s", invalidEntry)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("incomplete top-score data");
+        }
+
         server.verify();
     }
 
@@ -119,8 +167,9 @@ class ScoresaberApiAdapterTest {
                 .containsExactly(1475L, 2000L);
         assertThat(result.leaderboards()).extracting(LeaderboardMetadata::stars).containsExactly(7.5, 0.0);
         assertThat(result.newScores().getFirst().leaderboard().difficulty())
-                .isEqualTo(new SongDifficulty("Standard", "Hard"));
-        assertThat(result.leaderboards().get(1).difficulty()).isEqualTo(new SongDifficulty("OneSaber", "ExpertPlus"));
+                .isEqualTo(new SongDifficulty("Standard", SongDifficulty.Level.HARD));
+        assertThat(result.leaderboards().get(1).difficulty())
+                .isEqualTo(new SongDifficulty("OneSaber", SongDifficulty.Level.EXPERT_PLUS));
     }
 
     private static String pageOne() {

@@ -1,9 +1,11 @@
 package ch.lonelyporter.statsapp.integration.scoresaber;
 
-import ch.lonelyporter.statsapp.domain.scores.LeaderboardMetadata;
-import ch.lonelyporter.statsapp.domain.scores.Player;
-import ch.lonelyporter.statsapp.domain.scores.ScoreRecord;
-import ch.lonelyporter.statsapp.domain.scores.TopScore;
+import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
+import ch.lonelyporter.statsapp.integration.scoresaber.mapper.PlayerMapper;
+import ch.lonelyporter.statsapp.integration.scoresaber.mapper.ScoreMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -90,6 +92,13 @@ public class ScoresaberApiAdapter {
         if (response.data() == null || response.data().size() > 10) {
             throw new IllegalStateException("ScoreSaber returned invalid top-score data");
         }
+        if (response.data().stream().anyMatch(score ->
+                score == null || score.score() == null || score.leaderboard() == null
+                        || score.score().createdAt() == null || score.leaderboard().map() == null
+                        || score.leaderboard().map().hash() == null)) {
+            throw new IllegalStateException("ScoreSaber returned incomplete top-score data");
+        }
+        validateReportedAccuracies(response.data());
         return response.data().stream().map(ScoreMapper::mapTopScore).toList();
     }
 
@@ -113,7 +122,7 @@ public class ScoresaberApiAdapter {
             if (response.metadata() == null || response.data() == null
                     || response.metadata().page() != page || response.metadata().totalPages() < 0
                     || (response.metadata().totalPages() < page && !(page == 1
-                            && response.metadata().totalPages() == 0 && response.data().isEmpty()))
+                    && response.metadata().totalPages() == 0 && response.data().isEmpty()))
                     || (response.data().isEmpty() && (page > 1 || page < response.metadata().totalPages()))) {
                 throw new IllegalStateException("ScoreSaber returned invalid maps pagination");
             }
@@ -132,7 +141,7 @@ public class ScoresaberApiAdapter {
                             && stars >= minStars && stars <= maxStars) {
                         var metadata = new LeaderboardMetadata(leaderboard.id(), map.hash(), map.songName(),
                                 map.levelAuthorName(), stars, ScoreMapper.mapDifficulty(
-                                        new PlayerScoresDto.Difficulty(leaderboard.difficulty(), leaderboard.gameMode())));
+                                new PlayerScoresDto.Difficulty(leaderboard.difficulty(), leaderboard.gameMode())));
                         result.put(keyFor(metadata), metadata);
                     }
                 }
@@ -152,8 +161,23 @@ public class ScoresaberApiAdapter {
                         .build(playerId))
                 .retrieve()
                 .body(PlayerScoresDto.class), "ScoreSaber returned an empty response body");
+        validateReportedAccuracies(response.data());
         log.debug("Loaded score page {} for player {}", page, playerId);
         return response;
+    }
+
+    private static void validateReportedAccuracies(List<PlayerScoresDto.PlayerScore> scores) {
+        if (scores == null) {
+            return;
+        }
+        for (PlayerScoresDto.PlayerScore playerScore : scores) {
+            if (playerScore != null && playerScore.score() != null) {
+                Double accuracy = playerScore.score().accuracy();
+                if (accuracy != null && !Double.isFinite(accuracy)) {
+                    throw new IllegalStateException("ScoreSaber returned a non-finite score accuracy");
+                }
+            }
+        }
     }
 
     private synchronized void awaitScoreSaberRequestSlot() {

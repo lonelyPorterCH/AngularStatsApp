@@ -1,6 +1,7 @@
 package ch.lonelyporter.statsapp.integration.scoresaber;
 
-import ch.lonelyporter.statsapp.domain.scores.SongDifficulty;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.SongDifficulty;
+import ch.lonelyporter.statsapp.integration.scoresaber.mapper.ScoreMapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -10,20 +11,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ScoreMapperTest {
-    @Test
-    void rejectsMissingTopScoreOrLeaderboardWithAnExplicitError() {
-        var score = new PlayerScoresDto.Score(1, 0.9, 900, java.time.Instant.EPOCH, List.of());
-        var missingScore = new PlayerScoresDto.PlayerScore(null, null);
-        var missingLeaderboard = new PlayerScoresDto.PlayerScore(score, null);
-        //noinspection DataFlowIssue
-        assertThatThrownBy(() -> ScoreMapper.mapTopScore(null))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("top score");
-        assertThatThrownBy(() -> ScoreMapper.mapTopScore(missingScore))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("top score");
-        assertThatThrownBy(() -> ScoreMapper.mapTopScore(missingLeaderboard))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("leaderboard");
-    }
-
     @Test
     void mapsNoFailOnlyWhenExactNfModifierIsPresent() {
         var modifiersWithNull = Arrays.asList("NF", null);
@@ -40,13 +27,19 @@ class ScoreMapperTest {
     @Test
     void mapsEveryDifficultyToPlaylistNamesAndStripsOnlyTheSoloPrefix() {
         int[] values = {1, 3, 5, 7, 9};
-        String[] names = {"Easy", "Normal", "Hard", "Expert", "ExpertPlus"};
+        SongDifficulty.Level[] names = {
+                SongDifficulty.Level.EASY,
+                SongDifficulty.Level.NORMAL,
+                SongDifficulty.Level.HARD,
+                SongDifficulty.Level.EXPERT,
+                SongDifficulty.Level.EXPERT_PLUS
+        };
         for (int index = 0; index < values.length; index++) {
             assertThat(ScoreMapper.mapDifficulty(new PlayerScoresDto.Difficulty(values[index], "SoloStandard")))
                     .isEqualTo(new SongDifficulty("Standard", names[index]));
         }
         assertThat(ScoreMapper.mapDifficulty(new PlayerScoresDto.Difficulty(9, "Solo90Degree")))
-                .isEqualTo(new SongDifficulty("90Degree", "ExpertPlus"));
+                .isEqualTo(new SongDifficulty("90Degree", SongDifficulty.Level.EXPERT_PLUS));
     }
 
     @Test
@@ -59,5 +52,22 @@ class ScoreMapperTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ScoreMapper.mapDifficulty(unknownCharacteristic))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectsNonFiniteAccuracyInTopScoresAndScoreHistory() {
+        var score = new PlayerScoresDto.Score(1, null, 0, java.time.Instant.EPOCH, List.of());
+        var map = new PlayerScoresDto.Map("hash", "Song", "Mapper");
+        var leaderboard = new PlayerScoresDto.Leaderboard(1, map, 0,
+                new PlayerScoresDto.Realm("RANKED", 0), new PlayerScoresDto.Difficulty(5, "SoloStandard"));
+        var playerScore = new PlayerScoresDto.PlayerScore(score, leaderboard);
+        var playerScores = List.of(playerScore);
+
+        assertThatThrownBy(() -> ScoreMapper.mapTopScore(playerScore))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("accuracy");
+        assertThatThrownBy(() -> ScoreMapper.map(playerScores))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("accuracy");
     }
 }

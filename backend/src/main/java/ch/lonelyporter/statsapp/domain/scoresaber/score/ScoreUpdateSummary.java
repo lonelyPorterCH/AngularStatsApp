@@ -1,4 +1,6 @@
-package ch.lonelyporter.statsapp.domain.scores;
+package ch.lonelyporter.statsapp.domain.scoresaber.score;
+
+import ch.lonelyporter.statsapp.domain.scoresaber.player.PlayerScoreUpdate;
 
 import java.util.List;
 

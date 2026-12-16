@@ -1,7 +1,7 @@
 package ch.lonelyporter.statsapp.integration.scoresaber;
 
-import ch.lonelyporter.statsapp.domain.scores.LeaderboardMetadata;
-import ch.lonelyporter.statsapp.domain.scores.ScoreRecord;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
 
 import java.util.List;
 

@@ -1,9 +1,9 @@
 package ch.lonelyporter.statsapp.service;
 
-import ch.lonelyporter.statsapp.domain.scores.Player;
-import ch.lonelyporter.statsapp.domain.scores.PlayerRepository;
-import ch.lonelyporter.statsapp.domain.scores.ScoreRecord;
-import ch.lonelyporter.statsapp.domain.scores.ScoreRepository;
+import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
+import ch.lonelyporter.statsapp.domain.scoresaber.player.PlayerRepository;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRepository;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresaberApiAdapter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

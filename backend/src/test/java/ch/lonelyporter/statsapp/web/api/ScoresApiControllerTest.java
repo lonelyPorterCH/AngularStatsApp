@@ -1,8 +1,8 @@
 package ch.lonelyporter.statsapp.web.api;
 
-import ch.lonelyporter.statsapp.domain.scores.TopScore;
-import ch.lonelyporter.statsapp.domain.scores.LeaderboardMetadata;
-import ch.lonelyporter.statsapp.domain.scores.SongDifficulty;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.SongDifficulty;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
 import ch.lonelyporter.statsapp.service.PlayerService;
 import ch.lonelyporter.statsapp.service.ScoreService;
 import org.junit.jupiter.api.Test;
@@ -20,7 +20,8 @@ class ScoresApiControllerTest {
     void unplayedEndpointReturnsPlaylistMetadata() throws Exception {
         ScoreService scores = mock(ScoreService.class);
         when(scores.getUnplayedScoresBetweenStars(7, 7.5, "123")).thenReturn(List.of(
-                new LeaderboardMetadata(7, "hash", "Song", "Mapper", 7.4, new SongDifficulty("Standard", "Expert"))));
+                new LeaderboardMetadata(7, "hash", "Song", "Mapper", 7.4,
+                        new SongDifficulty("Standard", SongDifficulty.Level.EXPERT))));
         var mvc = MockMvcBuilders.standaloneSetup(new ScoresApiController(scores, mock(PlayerService.class))).build();
         mvc.perform(get("/api/scores/players/123/scores/unplayed").param("minStars", "7").param("maxStars", "7.5"))
                 .andExpect(status().isOk())

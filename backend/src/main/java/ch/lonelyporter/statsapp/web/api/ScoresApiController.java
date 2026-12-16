@@ -1,10 +1,10 @@
 package ch.lonelyporter.statsapp.web.api;
 
-import ch.lonelyporter.statsapp.domain.scores.Player;
-import ch.lonelyporter.statsapp.domain.scores.LeaderboardMetadata;
-import ch.lonelyporter.statsapp.domain.scores.Score;
-import ch.lonelyporter.statsapp.domain.scores.ScoreUpdateSummary;
-import ch.lonelyporter.statsapp.domain.scores.TopScore;
+import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.Score;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreUpdateSummary;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import ch.lonelyporter.statsapp.service.PlayerService;
@@ -58,7 +58,7 @@ public class ScoresApiController {
 
     @GetMapping("/players/{playerId}/scores/compare/{otherPlayerId}")
     public Map<String, List<Score>> compareScores(@PathVariable String playerId,
-                                                   @PathVariable String otherPlayerId) {
+                                                  @PathVariable String otherPlayerId) {
         return scoreService.compare(playerId, otherPlayerId);
     }
 
@@ -69,7 +69,7 @@ public class ScoresApiController {
 
     @GetMapping("/players/{playerId}/scores/unplayed")
     public ResponseEntity<List<LeaderboardMetadata>> getUnplayedScores(@PathVariable String playerId,
-            @RequestParam double minStars, @RequestParam double maxStars) {
+                                                                       @RequestParam double minStars, @RequestParam double maxStars) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(scoreService.getUnplayedScoresBetweenStars(minStars, maxStars, playerId));
     }

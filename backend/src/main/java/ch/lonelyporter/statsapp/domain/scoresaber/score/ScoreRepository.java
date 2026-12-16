@@ -1,4 +1,4 @@
-package ch.lonelyporter.statsapp.domain.scores;
+package ch.lonelyporter.statsapp.domain.scoresaber.score;
 
 import java.time.LocalDateTime;
 import java.util.List;

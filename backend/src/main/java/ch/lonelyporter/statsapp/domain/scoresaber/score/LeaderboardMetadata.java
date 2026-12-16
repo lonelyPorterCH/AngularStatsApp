@@ -1,4 +1,4 @@
-package ch.lonelyporter.statsapp.domain.scores;
+package ch.lonelyporter.statsapp.domain.scoresaber.score;
 
 public record LeaderboardMetadata(
         long leaderboardId,
