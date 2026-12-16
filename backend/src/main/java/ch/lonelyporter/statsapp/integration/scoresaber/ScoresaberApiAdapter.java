@@ -95,7 +95,6 @@ public class ScoresaberApiAdapter {
                         || score.leaderboard().map().hash() == null)) {
             throw new IllegalStateException("ScoreSaber returned incomplete top-score data");
         }
-        validateReportedAccuracies(response.data());
         return response.data().stream().map(ScoreMapper::mapTopScore).toList();
     }
 
@@ -163,16 +162,16 @@ public class ScoresaberApiAdapter {
     }
 
     private static void validateReportedAccuracies(List<PlayerScoresDto.PlayerScore> scores) {
-        if (scores == null) {
-            return;
-        }
-        for (PlayerScoresDto.PlayerScore playerScore : scores) {
-            if (playerScore != null && playerScore.score() != null) {
-                Double accuracy = playerScore.score().accuracy();
-                if (accuracy != null && !Double.isFinite(accuracy)) {
-                    throw new IllegalStateException("ScoreSaber returned a non-finite score accuracy");
-                }
-            }
+        boolean invalidAccuracy = Optional.ofNullable(scores).stream()
+                .flatMap(List::stream)
+                .filter(Objects::nonNull)
+                .map(PlayerScoresDto.PlayerScore::score)
+                .filter(Objects::nonNull)
+                .map(PlayerScoresDto.Score::accuracy)
+                .filter(Objects::nonNull)
+                .anyMatch(accuracy -> !Double.isFinite(accuracy));
+        if (invalidAccuracy) {
+            throw new IllegalStateException("ScoreSaber returned a non-finite score accuracy");
         }
     }
 

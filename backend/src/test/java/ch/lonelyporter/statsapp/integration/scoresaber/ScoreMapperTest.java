@@ -55,7 +55,7 @@ class ScoreMapperTest {
     }
 
     @Test
-    void rejectsNonFiniteAccuracyInTopScoresAndScoreHistory() {
+    void rejectsNonFiniteAccuracyInScoreHistory() {
         var score = new PlayerScoresDto.Score(1, null, 0, java.time.Instant.EPOCH, List.of());
         var map = new PlayerScoresDto.Map("hash", "Song", "Mapper");
         var leaderboard = new PlayerScoresDto.Leaderboard(1, map, 0,
@@ -63,9 +63,6 @@ class ScoreMapperTest {
         var playerScore = new PlayerScoresDto.PlayerScore(score, leaderboard);
         var playerScores = List.of(playerScore);
 
-        assertThatThrownBy(() -> ScoreMapper.mapTopScore(playerScore))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("accuracy");
         assertThatThrownBy(() -> ScoreMapper.map(playerScores))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("accuracy");

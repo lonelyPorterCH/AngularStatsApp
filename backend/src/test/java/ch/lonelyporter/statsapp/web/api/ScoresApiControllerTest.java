@@ -34,7 +34,7 @@ class ScoresApiControllerTest {
     void topScoresResponseDisablesCachingAndExposesOnlyLivePlayIdentity() throws Exception {
         ScoreService scores = mock(ScoreService.class);
         when(scores.getTopScores("123")).thenReturn(List.of(
-                new TopScore(7, "hash", LocalDateTime.of(2026, 1, 1, 12, 0), 90)));
+                new TopScore(7, "hash", LocalDateTime.of(2026, 1, 1, 12, 0))));
         var mvc = MockMvcBuilders.standaloneSetup(new ScoresApiController(scores, mock(PlayerService.class))).build();
 
         mvc.perform(get("/api/scores/players/123/scores/top"))
@@ -42,7 +42,7 @@ class ScoresApiControllerTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$[0].leaderboardId").value(7))
                 .andExpect(jsonPath("$[0].timeSet").value("2026-01-01T12:00:00"))
-                .andExpect(jsonPath("$[0].accuracy").value(90))
+                .andExpect(jsonPath("$[0].accuracy").doesNotExist())
                 .andExpect(jsonPath("$[0].pp").doesNotExist());
         verify(scores).getTopScores("123");
     }

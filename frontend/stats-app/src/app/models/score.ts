@@ -36,7 +36,6 @@ export interface TopScore {
   leaderboardId: number;
   songHash: string;
   timeSet: string;
-  accuracy: number;
 }
 
 export interface ScoreUpdateSummary {

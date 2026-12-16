@@ -87,7 +87,9 @@ class ScoresaberApiAdapterTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         ScoresaberApiAdapter adapter = createAdapter(builder);
-        for (String page : new String[]{pageOne(), pageOne().replace("0.90", "0.91")}) {
+        String withoutAccuracy = pageOne().replace("\"accuracy\": 0.90,", "")
+                .replace("\"maxScore\": 1000", "\"maxScore\": 0");
+        for (String page : new String[]{pageOne(), withoutAccuracy.replace("2022-01-19", "2022-01-20")}) {
             server.expect(requestTo("https://scoresaber.test/api/v2/players/123/scores?page=1&limit=10&sort=top"))
                     .andExpect(header("Cache-Control", "no-cache, no-store"))
                     .andRespond(withSuccess(page, MediaType.APPLICATION_JSON));
@@ -98,9 +100,8 @@ class ScoresaberApiAdapterTest {
 
         assertThat(first).hasSize(1);
         assertThat(first.getFirst().leaderboardId()).isEqualTo(1475);
-        assertThat(first.getFirst().accuracy()).isEqualTo(90);
         assertThat(first.getFirst().timeSet()).isEqualTo(LocalDateTime.of(2022, 1, 19, 19, 9, 8));
-        assertThat(second.getFirst().accuracy()).isEqualTo(91);
+        assertThat(second.getFirst().timeSet()).isEqualTo(LocalDateTime.of(2022, 1, 20, 19, 9, 8));
         server.verify();
     }
 
@@ -113,13 +114,22 @@ class ScoresaberApiAdapterTest {
         server.expect(requestTo(url)).andRespond(withServerError());
         server.expect(requestTo(url)).andRespond(withSuccess("{\"data\":null}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(url)).andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo(url)).andRespond(withSuccess(
-                pageOne().replace("0.90", "1e309"), MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> adapter.loadTopScores("123")).isInstanceOf(org.springframework.web.client.RestClientException.class);
         assertThatThrownBy(() -> adapter.loadTopScores("123")).isInstanceOf(IllegalStateException.class);
         assertThat(adapter.loadTopScores("123")).isEmpty();
-        assertThatThrownBy(() -> adapter.loadTopScores("123"))
+        server.verify();
+    }
+
+    @Test
+    void scoreHistoryRejectsNonFiniteReportedAccuracy() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ScoresaberApiAdapter adapter = createAdapter(builder);
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/123/scores?page=1&limit=100&sort=recent"))
+                .andRespond(withSuccess(pageOne().replace("0.90", "1e309"), MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> adapter.loadScores("123"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("non-finite");
         server.verify();

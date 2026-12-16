@@ -18,12 +18,9 @@ public final class ScoreMapper {
     }
 
     public static TopScore mapTopScore(PlayerScoresDto.PlayerScore playerScore) {
-        double accuracy = PercentageMapper.toAccuracyPercentage(playerScore);
-
         return new TopScore(playerScore.leaderboard().id(),
                 playerScore.leaderboard().map().hash(),
-                playerScore.score().createdAt().atOffset(ZoneOffset.UTC).toLocalDateTime(),
-                accuracy);
+                playerScore.score().createdAt().atOffset(ZoneOffset.UTC).toLocalDateTime());
     }
 
     public static LeaderboardMetadata mapLeaderboard(PlayerScoresDto.Leaderboard leaderboard) {

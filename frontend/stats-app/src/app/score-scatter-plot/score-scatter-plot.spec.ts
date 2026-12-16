@@ -479,14 +479,14 @@ describe('selectLatestScoresBySongAndLeaderboard', () => {
     expect(selectLatestScoresBySongAndLeaderboard({player: [first, later]})['player']).toEqual([first]);
   });
 
-  it('matches exact top plays using UTC time and accuracy, including legacy second precision but not legacy epoch offsets', () => {
+  it('matches top plays by leaderboard, hash and UTC time, including legacy second precision', () => {
     const score = makeScore('a'.repeat(40), '2026-01-01T12:00:00', 90);
-    const top = {...score, songHash: 'A'.repeat(40), timeSet: '2026-01-01T12:00:00.500Z'};
+    const top = {leaderboardId: score.leaderboardId, songHash: 'A'.repeat(40), timeSet: '2026-01-01T12:00:00.500Z'};
     expect(isExactTopScore({...score, timeSetMillis: 0}, [top])).toBe(true);
     expect(isExactTopScore(score, [top], '2026-01-01T12:00:00.499Z')).toBe(false);
     expect(isExactTopScore(score, [top], '2026-01-01T12:00:00.500Z')).toBe(true);
     expect(isExactTopScore({...score, timeSet: '2026-01-01T12:00:00.123Z'}, [top])).toBe(false);
-    expect(isExactTopScore({...score, accuracy: 89}, [top])).toBe(false);
+    expect(isExactTopScore({...score, accuracy: 89}, [top])).toBe(true);
     expect(isExactTopScore({...score, leaderboardId: 2}, [top])).toBe(false);
     expect(isExactTopScore({...score, songHash: 'b'.repeat(40)}, [top])).toBe(false);
     expect(isExactTopScore({...score, timeSet: '2025-01-01T12:00:00'}, [top])).toBe(false);

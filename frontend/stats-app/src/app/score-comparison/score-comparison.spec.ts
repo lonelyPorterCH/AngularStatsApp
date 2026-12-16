@@ -164,7 +164,7 @@ describe('ScoreComparison player registration', () => {
     component.refreshTopScores();
     component.selectedPlayer = '456';
     component.refreshTopScores();
-    const top: TopScore = {leaderboardId: 1, songHash: 'hash', timeSet: '2026-01-01T12:00:00', accuracy: 90};
+    const top: TopScore = {leaderboardId: 1, songHash: 'hash', timeSet: '2026-01-01T12:00:00'};
     first.next([top]);
     first.complete();
     expect(component.topScores()).toEqual([]);

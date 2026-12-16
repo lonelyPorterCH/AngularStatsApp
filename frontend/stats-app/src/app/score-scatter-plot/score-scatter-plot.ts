@@ -25,7 +25,7 @@ export function isExactTopScore(score: Score, topScores: TopScore[], maximumDate
     return Number.isFinite(timestamp) && Number.isFinite(topTimestamp) && topTimestamp <= cutoff
       && top.songHash.toUpperCase() === score.songHash.toUpperCase()
       && top.leaderboardId === score.leaderboardId
-      && sameTime && Math.abs(top.accuracy - score.accuracy) < 0.000001;
+      && sameTime;
   });
 }
 

@@ -52,7 +52,7 @@ class ScoreServiceTest {
 
     @Test
     void topScoresAreFetchedLiveOnEveryCallWithoutTouchingStorage() {
-        var top = new TopScore(1, "hash", LocalDateTime.of(2026, 1, 1, 12, 0), 90);
+        var top = new TopScore(1, "hash", LocalDateTime.of(2026, 1, 1, 12, 0));
         when(apiAdapter.loadTopScores("123")).thenReturn(List.of(top)).thenReturn(List.of());
         ScoreService service = new ScoreService(scoreRepository, apiAdapter);
         assertThat(service.getTopScores("123")).containsExactly(top);

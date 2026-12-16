@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file.
 
 - Refresh leaderboard metadata only for ranked ScoreSaber scores.
 - Reject score-history responses that omit pagination metadata instead of returning incomplete results.
+- Match top scores using song, leaderboard and play time without comparing accuracy.
 
 ## [2.7.2] - 2026-12-07
 
