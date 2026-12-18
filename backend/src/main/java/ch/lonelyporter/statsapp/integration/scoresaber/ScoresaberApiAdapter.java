@@ -7,7 +7,6 @@ import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
 import ch.lonelyporter.statsapp.integration.scoresaber.mapper.PlayerMapper;
 import ch.lonelyporter.statsapp.integration.scoresaber.mapper.ScoreMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -36,6 +35,20 @@ public class ScoresaberApiAdapter {
         this.playerDetailsPath = playerDetailsPath;
     }
 
+    public Optional<Player> getPlayerDetails(String playerId) {
+        awaitScoreSaberRequestSlot();
+        try {
+            PlayerDetailsDto details = restClient.get()
+                    .uri(playerDetailsPath, playerId)
+                    .retrieve()
+                    .body(PlayerDetailsDto.class);
+            return Optional.ofNullable(details).map(PlayerMapper::map);
+        } catch (HttpClientErrorException.NotFound exception) {
+            log.warn("ScoreSaber player not found: {}", playerId);
+            return Optional.empty();
+        }
+    }
+
     /**
      * Loads all ranked scores after startDate from a player's ScoreSaber history.
      *
@@ -50,9 +63,6 @@ public class ScoresaberApiAdapter {
 
         while (loadNextPage) {
             PlayerScoresDto response = readPage(playerId, page++);
-            if (response.metadata() == null) {
-                throw new IllegalStateException("ScoreSaber omitted pagination metadata for player " + playerId);
-            }
             List<PlayerScoresDto.PlayerScore> playerScores = response.data() == null ? List.of() : response.data();
             List<PlayerScoresDto.PlayerScore> scoresAfter = playerScores.stream()
                     .filter(score -> score.score().createdAt().atOffset(java.time.ZoneOffset.UTC)
@@ -76,9 +86,44 @@ public class ScoresaberApiAdapter {
         return loadScores(playerId, LocalDateTime.MIN);
     }
 
+    /**
+     * Returns the top 10 scores for a player
+     *
+     * @param playerId ScoreSaber player ID
+     * @return Top 10 Scores
+     */
     public List<TopScore> loadTopScores(String playerId) {
+        PlayerScoresDto response = readTopScores(playerId);
+
+        return ScoreMapper.mapTopScores(response.data());
+    }
+
+    public List<LeaderboardMetadata> getMaps(double minStars, double maxStars) {
+        Map<LeaderboardKey, LeaderboardMetadata> result = new LinkedHashMap<>();
+        int page = 1;
+        int totalPages;
+        do {
+            MapsDto response = readMaps(minStars, maxStars, page++);
+            totalPages = response.metadata().totalPages();
+            for (MapsDto.Map map : response.data()) {
+                for (MapsDto.Leaderboard leaderboard : map.leaderboards()) {
+                    double stars = leaderboard.realm().stars();
+                    if ("RANKED".equals(leaderboard.realm().leaderboardStatus())
+                            && stars >= minStars && stars <= maxStars) {
+                        var metadata = new LeaderboardMetadata(leaderboard.id(), map.hash(), map.songName(),
+                                map.levelAuthorName(), stars, ScoreMapper.mapDifficulty(
+                                new PlayerScoresDto.Difficulty(leaderboard.difficulty(), leaderboard.gameMode())));
+                        result.put(new LeaderboardKey(metadata.leaderboardId(), metadata.songHash()), metadata);
+                    }
+                }
+            }
+        } while (page <= totalPages);
+        return new ArrayList<>(result.values());
+    }
+
+    private PlayerScoresDto readTopScores(String playerId) {
         awaitScoreSaberRequestSlot();
-        PlayerScoresDto response = Objects.requireNonNull(restClient.get()
+        return Objects.requireNonNull(restClient.get()
                 .uri(uriBuilder -> uriBuilder.path(scoresPath)
                         .queryParam("page", 1)
                         .queryParam("limit", 10)
@@ -87,59 +132,9 @@ public class ScoresaberApiAdapter {
                 .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-store")
                 .retrieve()
                 .body(PlayerScoresDto.class), "ScoreSaber returned an empty top-scores response");
-        if (response.data() == null || response.data().size() > 10) {
-            throw new IllegalStateException("ScoreSaber returned invalid top-score data");
-        }
-        if (response.data().stream().anyMatch(score ->
-                score == null || score.score() == null || score.leaderboard() == null
-                        || score.score().createdAt() == null || score.leaderboard().map() == null
-                        || score.leaderboard().map().hash() == null)) {
-            throw new IllegalStateException("ScoreSaber returned incomplete top-score data");
-        }
-        return response.data().stream().map(ScoreMapper::mapTopScore).toList();
     }
 
-    //TODO: refactor this AI generated Mess, make it more resable, and remove the warning
-    public List<LeaderboardMetadata> getMaps(double minStars, double maxStars) {
-        Map<LeaderboardKey, LeaderboardMetadata> result = new LinkedHashMap<>();
-        int page = 1;
-        int totalPages;
-        do {
-            int requestedPage = page;
-            MapsDto response = readMaps(minStars, maxStars, requestedPage);
-            if (response.metadata() == null || response.data() == null
-                    || response.metadata().page() != page || response.metadata().totalPages() < 0
-                    || (response.metadata().totalPages() < page && !(page == 1
-                    && response.metadata().totalPages() == 0 && response.data().isEmpty()))
-                    || (response.data().isEmpty() && (page > 1 || page < response.metadata().totalPages()))) {
-                throw new IllegalStateException("ScoreSaber returned invalid maps pagination");
-            }
-            totalPages = response.metadata().totalPages();
-            for (MapsDto.Map map : response.data()) {
-                if (map.hash() == null || map.songName() == null || map.levelAuthorName() == null
-                        || map.leaderboards() == null) {
-                    throw new IllegalStateException("ScoreSaber returned incomplete map metadata");
-                }
-                for (MapsDto.Leaderboard leaderboard : map.leaderboards()) {
-                    if (leaderboard.realm() == null || leaderboard.realm().leaderboardStatus() == null) {
-                        throw new IllegalStateException("ScoreSaber returned incomplete leaderboard metadata");
-                    }
-                    double stars = leaderboard.realm().stars();
-                    if ("RANKED".equals(leaderboard.realm().leaderboardStatus())
-                            && stars >= minStars && stars <= maxStars) {
-                        var metadata = new LeaderboardMetadata(leaderboard.id(), map.hash(), map.songName(),
-                                map.levelAuthorName(), stars, ScoreMapper.mapDifficulty(
-                                new PlayerScoresDto.Difficulty(leaderboard.difficulty(), leaderboard.gameMode())));
-                        result.put(keyFor(metadata), metadata);
-                    }
-                }
-            }
-            page++;
-        } while (page <= totalPages);
-        return new ArrayList<>(result.values());
-    }
-
-    private @NonNull MapsDto readMaps(double minStars, double maxStars, int requestedPage) {
+    private MapsDto readMaps(double minStars, double maxStars, int requestedPage) {
         awaitScoreSaberRequestSlot();
 
         return Objects.requireNonNull(restClient.get()
@@ -163,23 +158,9 @@ public class ScoresaberApiAdapter {
                         .build(playerId))
                 .retrieve()
                 .body(PlayerScoresDto.class), "ScoreSaber returned an empty response body");
-        validateReportedAccuracies(response.data());
+
         log.debug("Loaded score page {} for player {}", page, playerId);
         return response;
-    }
-
-    private static void validateReportedAccuracies(List<PlayerScoresDto.PlayerScore> scores) {
-        boolean invalidAccuracy = Optional.ofNullable(scores).stream()
-                .flatMap(List::stream)
-                .filter(Objects::nonNull)
-                .map(PlayerScoresDto.PlayerScore::score)
-                .filter(Objects::nonNull)
-                .map(PlayerScoresDto.Score::accuracy)
-                .filter(Objects::nonNull)
-                .anyMatch(accuracy -> !Double.isFinite(accuracy));
-        if (invalidAccuracy) {
-            throw new IllegalStateException("ScoreSaber returned a non-finite score accuracy");
-        }
     }
 
     private synchronized void awaitScoreSaberRequestSlot() {
@@ -200,24 +181,6 @@ public class ScoresaberApiAdapter {
         nextScorePageRequestNanos = System.nanoTime() + SCORE_PAGE_INTERVAL_NANOS;
     }
 
-    private static LeaderboardKey keyFor(LeaderboardMetadata metadata) {
-        return new LeaderboardKey(metadata.leaderboardId(), metadata.songHash());
-    }
-
     private record LeaderboardKey(long leaderboardId, String songHash) {
-    }
-
-    public Optional<Player> getPlayerDetails(String playerId) {
-        awaitScoreSaberRequestSlot();
-        try {
-            PlayerDetailsDto details = restClient.get()
-                    .uri(playerDetailsPath, playerId)
-                    .retrieve()
-                    .body(PlayerDetailsDto.class);
-            return Optional.ofNullable(details).map(PlayerMapper::map);
-        } catch (HttpClientErrorException.NotFound exception) {
-            log.warn("ScoreSaber player not found: {}", playerId);
-            return Optional.empty();
-        }
     }
 }

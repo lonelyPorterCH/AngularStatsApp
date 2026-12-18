@@ -17,7 +17,11 @@ public final class ScoreMapper {
                 .toList();
     }
 
-    public static TopScore mapTopScore(PlayerScoresDto.PlayerScore playerScore) {
+    public static List<TopScore> mapTopScores(List<PlayerScoresDto.PlayerScore> playerScores) {
+        return playerScores.stream().map(ScoreMapper::mapTopScore).toList();
+    }
+
+    private static TopScore mapTopScore(PlayerScoresDto.PlayerScore playerScore) {
         return new TopScore(playerScore.leaderboard().id(),
                 playerScore.leaderboard().map().hash(),
                 playerScore.score().createdAt().atOffset(ZoneOffset.UTC).toLocalDateTime());
