@@ -15,7 +15,10 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 @Slf4j
@@ -106,15 +109,14 @@ public class ScoresaberApiAdapter {
         do {
             MapsDto response = readMaps(minStars, maxStars, page++);
             totalPages = response.metadata().totalPages();
-            for (MapsDto.Map map : response.data()) {
-                //Put all Ranked Maps in the star range into result
-                result.addAll(map.leaderboards().stream()
-                        .filter(leaderboard -> "RANKED".equals(leaderboard.realm().leaderboardStatus())
-                                && leaderboard.realm().stars() >= minStars
-                                && leaderboard.realm().stars() <= maxStars)
-                        .map(leaderboard -> LeaderboardMapper.map(map, leaderboard))
-                        .toList());
-            }
+
+            result.addAll(response.data().stream()
+                    .flatMap(map -> map.leaderboards().stream()
+                            .filter(leaderboard -> "RANKED".equals(leaderboard.realm().leaderboardStatus()))
+                            .filter(leaderboard -> leaderboard.realm().stars() >= minStars)
+                            .filter(leaderboard -> leaderboard.realm().stars() <= maxStars)
+                            .map(leaderboard -> LeaderboardMapper.map(map, leaderboard)))
+                    .toList());
         } while (page <= totalPages);
         return result;
     }
