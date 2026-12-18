@@ -4,6 +4,7 @@ import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
+import ch.lonelyporter.statsapp.integration.scoresaber.mapper.LeaderboardMapper;
 import ch.lonelyporter.statsapp.integration.scoresaber.mapper.PlayerMapper;
 import ch.lonelyporter.statsapp.integration.scoresaber.mapper.ScoreMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -99,26 +100,23 @@ public class ScoresaberApiAdapter {
     }
 
     public List<LeaderboardMetadata> getMaps(double minStars, double maxStars) {
-        Map<LeaderboardKey, LeaderboardMetadata> result = new LinkedHashMap<>();
+        List<LeaderboardMetadata> result = new ArrayList<>();
         int page = 1;
         int totalPages;
         do {
             MapsDto response = readMaps(minStars, maxStars, page++);
             totalPages = response.metadata().totalPages();
             for (MapsDto.Map map : response.data()) {
-                for (MapsDto.Leaderboard leaderboard : map.leaderboards()) {
-                    double stars = leaderboard.realm().stars();
-                    if ("RANKED".equals(leaderboard.realm().leaderboardStatus())
-                            && stars >= minStars && stars <= maxStars) {
-                        var metadata = new LeaderboardMetadata(leaderboard.id(), map.hash(), map.songName(),
-                                map.levelAuthorName(), stars, ScoreMapper.mapDifficulty(
-                                new PlayerScoresDto.Difficulty(leaderboard.difficulty(), leaderboard.gameMode())));
-                        result.put(new LeaderboardKey(metadata.leaderboardId(), metadata.songHash()), metadata);
-                    }
-                }
+                //Put all Ranked Maps in the star range into result
+                result.addAll(map.leaderboards().stream()
+                        .filter(leaderboard -> "RANKED".equals(leaderboard.realm().leaderboardStatus())
+                                && leaderboard.realm().stars() >= minStars
+                                && leaderboard.realm().stars() <= maxStars)
+                        .map(leaderboard -> LeaderboardMapper.map(map, leaderboard))
+                        .toList());
             }
         } while (page <= totalPages);
-        return new ArrayList<>(result.values());
+        return result;
     }
 
     private PlayerScoresDto readTopScores(String playerId) {
@@ -179,8 +177,5 @@ public class ScoresaberApiAdapter {
             }
         }
         nextScorePageRequestNanos = System.nanoTime() + SCORE_PAGE_INTERVAL_NANOS;
-    }
-
-    private record LeaderboardKey(long leaderboardId, String songHash) {
     }
 }
