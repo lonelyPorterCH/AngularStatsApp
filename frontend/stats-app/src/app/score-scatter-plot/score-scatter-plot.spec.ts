@@ -206,10 +206,26 @@ describe('selectLatestScoresBySongAndLeaderboard', () => {
             opacity: 1, caretX: 100, caretY: 100, dataPoints: [{datasetIndex, dataIndex: 0}]
           }});
           expect(rows()).toEqual(otherAccuracy > first.accuracy
-            ? [`Player Two: ${otherAccuracy.toFixed(2)}%`, 'Player One: 90.00%']
-            : ['Player One: 90.00%', `Player Two: ${otherAccuracy.toFixed(2)}%`]);
+            ? [`Player Two: ${otherAccuracy.toFixed(2)}% | 5.00 stars`, 'Player One: 90.00% | 5.00 stars']
+            : ['Player One: 90.00% | 5.00 stars', `Player Two: ${otherAccuracy.toFixed(2)}% | 5.00 stars`]);
         }
       }
+    });
+
+    it('shows both realm star values in the comparison tooltip', () => {
+      fixture.componentRef.setInput('comparingRealms', true);
+      fixture.componentRef.setInput('playerNames', {DEFAULT: 'PPv2.9', PPV3: 'PPv3'});
+      fixture.componentRef.setInput('playerScores', {DEFAULT: [first], PPV3: [{...first, stars: 7.25}]});
+      fixture.detectChanges();
+      const config = chartConfig.mock.lastCall![0];
+      config.options.plugins.tooltip.external({
+        chart: {canvas: fixture.nativeElement.querySelector('canvas'), isDatasetVisible: () => true},
+        tooltip: {opacity: 1, caretX: 100, caretY: 100, dataPoints: [{datasetIndex: 0, dataIndex: 0}]}
+      });
+      const text = fixture.nativeElement.querySelector('.score-tooltip').textContent;
+      expect(text).toContain('PPv2.9: 90.00% | 5.00 stars');
+      expect(text).toContain('PPv3: 90.00% | 7.25 stars');
+      expect(config.plugins).toHaveLength(1);
     });
 
     it('redraws comparison datasets on shared-song toggles with correct tooltip indices and player colors', () => {

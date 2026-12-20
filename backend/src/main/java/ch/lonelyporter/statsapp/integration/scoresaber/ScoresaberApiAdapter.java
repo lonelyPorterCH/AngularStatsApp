@@ -2,6 +2,7 @@ package ch.lonelyporter.statsapp.integration.scoresaber;
 
 import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
 import ch.lonelyporter.statsapp.integration.scoresaber.mapper.LeaderboardMapper;
@@ -60,24 +61,24 @@ public class ScoresaberApiAdapter {
      * @param playerId  ScoreSaber player ID
      * @return ranked scores after the exclusive lower bound
      */
-    public List<ScoreRecord> loadScores(String playerId, LocalDateTime startDate) {
+    public List<ScoreRecord> loadScores(String playerId, LocalDateTime startDate, Realm realm) {
         int page = 1;
         boolean loadNextPage = true;
-        List<PlayerScoresDto.PlayerScore> result = new ArrayList<>();
+        List<ScoreRecord> result = new ArrayList<>();
 
         while (loadNextPage) {
-            PlayerScoresDto response = readPage(playerId, page++);
-            List<PlayerScoresDto.PlayerScore> playerScores = response.data() == null ? List.of() : response.data();
+            PlayerScoresDto response = readPage(playerId, page++, realm);
+            List<PlayerScoresDto.PlayerScore> playerScores = response.data();
             List<PlayerScoresDto.PlayerScore> scoresAfter = playerScores.stream()
                     .filter(score -> score.score().createdAt().atOffset(java.time.ZoneOffset.UTC)
                             .toLocalDateTime().isAfter(startDate))
                     .toList();
-            result.addAll(scoresAfter);
+            result.addAll(ScoreMapper.map(scoresAfter));
             loadNextPage = playerScores.size() == scoresAfter.size()
                     && !playerScores.isEmpty()
                     && page <= response.metadata().totalPages();
         }
-        return ScoreMapper.map(result);
+        return result;
     }
 
     /**
@@ -86,8 +87,8 @@ public class ScoresaberApiAdapter {
      * @param playerId ScoreSaber player ID
      * @return ranked scores from all history pages
      */
-    public List<ScoreRecord> loadScores(String playerId) {
-        return loadScores(playerId, LocalDateTime.MIN);
+    public List<ScoreRecord> loadScores(String playerId, Realm realm) {
+        return loadScores(playerId, LocalDateTime.MIN, realm);
     }
 
     /**
@@ -96,18 +97,34 @@ public class ScoresaberApiAdapter {
      * @param playerId ScoreSaber player ID
      * @return Top 10 Scores
      */
-    public List<TopScore> loadTopScores(String playerId) {
-        PlayerScoresDto response = readTopScores(playerId);
-
+    public List<TopScore> loadTopScores(String playerId, Realm realm) {
+        PlayerScoresDto response = readTopScores(playerId, realm);
+        if (response.data() == null) {
+            throw new IllegalStateException("ScoreSaber omitted top-score data");
+        }
         return ScoreMapper.mapTopScores(response.data());
     }
 
-    public List<LeaderboardMetadata> getMaps(double minStars, double maxStars) {
+    public Optional<LeaderboardMetadata> findRankedLeaderboard(long leaderboardId, Realm realm) {
+        awaitScoreSaberRequestSlot();
+        PlayerScoresDto.Leaderboard leaderboard = Objects.requireNonNull(restClient.get()
+                        .uri(uriBuilder -> uriBuilder.path("/api/v2/leaderboards/{id}")
+                                .queryParam("realmId", realm.getId())
+                                .build(leaderboardId))
+                        .retrieve().body(PlayerScoresDto.Leaderboard.class),
+                "ScoreSaber returned an empty leaderboard response");
+        if (!"RANKED".equals(leaderboard.realm().leaderboardStatus())) {
+            return Optional.empty();
+        }
+        return Optional.of(ScoreMapper.mapLeaderboard(leaderboard));
+    }
+
+    public List<LeaderboardMetadata> getMaps(double minStars, double maxStars, Realm realm) {
         List<LeaderboardMetadata> result = new ArrayList<>();
         int page = 1;
         int totalPages;
         do {
-            MapsDto response = readMaps(minStars, maxStars, page++);
+            MapsDto response = readMaps(minStars, maxStars, page++, realm);
             totalPages = response.metadata().totalPages();
 
             result.addAll(response.data().stream()
@@ -121,20 +138,21 @@ public class ScoresaberApiAdapter {
         return result;
     }
 
-    private PlayerScoresDto readTopScores(String playerId) {
+    private PlayerScoresDto readTopScores(String playerId, Realm realm) {
         awaitScoreSaberRequestSlot();
         return Objects.requireNonNull(restClient.get()
                 .uri(uriBuilder -> uriBuilder.path(scoresPath)
                         .queryParam("page", 1)
                         .queryParam("limit", 10)
                         .queryParam("sort", "top")
+                        .queryParam("realmId", realm.getId())
                         .build(playerId))
                 .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-store")
                 .retrieve()
                 .body(PlayerScoresDto.class), "ScoreSaber returned an empty top-scores response");
     }
 
-    private MapsDto readMaps(double minStars, double maxStars, int requestedPage) {
+    private MapsDto readMaps(double minStars, double maxStars, int requestedPage, Realm realm) {
         awaitScoreSaberRequestSlot();
 
         return Objects.requireNonNull(restClient.get()
@@ -144,17 +162,19 @@ public class ScoresaberApiAdapter {
                         .queryParam("sortDirection", "desc")
                         .queryParam("minStars", minStars)
                         .queryParam("maxStars", maxStars)
+                        .queryParam("realmId", realm.getId())
                         .build())
                 .retrieve().body(MapsDto.class), "ScoreSaber returned an empty maps response");
     }
 
-    private PlayerScoresDto readPage(String playerId, int page) {
+    private PlayerScoresDto readPage(String playerId, int page, Realm realm) {
         awaitScoreSaberRequestSlot();
         PlayerScoresDto response = Objects.requireNonNull(restClient.get()
                 .uri(uriBuilder -> uriBuilder.path(scoresPath)
                         .queryParam("page", page)
                         .queryParam("limit", PAGE_SIZE)
                         .queryParam("sort", "recent")
+                        .queryParam("realmId", realm.getId())
                         .build(playerId))
                 .retrieve()
                 .body(PlayerScoresDto.class), "ScoreSaber returned an empty response body");

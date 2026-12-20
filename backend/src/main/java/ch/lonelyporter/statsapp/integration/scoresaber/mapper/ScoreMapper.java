@@ -22,6 +22,11 @@ public final class ScoreMapper {
     }
 
     private static TopScore mapTopScore(PlayerScoresDto.PlayerScore playerScore) {
+        if (playerScore == null || playerScore.score() == null || playerScore.score().createdAt() == null
+                || playerScore.leaderboard() == null || playerScore.leaderboard().map() == null
+                || playerScore.leaderboard().map().hash() == null) {
+            throw new IllegalStateException("ScoreSaber returned incomplete top-score data");
+        }
         return new TopScore(playerScore.leaderboard().id(),
                 playerScore.leaderboard().map().hash(),
                 playerScore.score().createdAt().atOffset(ZoneOffset.UTC).toLocalDateTime());

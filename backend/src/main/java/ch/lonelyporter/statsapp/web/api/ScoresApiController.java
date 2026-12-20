@@ -3,6 +3,7 @@ package ch.lonelyporter.statsapp.web.api;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.Score;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreUpdateSummary;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
 import org.springframework.http.CacheControl;
@@ -52,26 +53,28 @@ public class ScoresApiController {
     }
 
     @GetMapping("/players/{playerId}/scores")
-    public List<Score> getScores(@PathVariable String playerId) {
-        return scoreService.getScores(playerId);
+    public List<Score> getScores(@PathVariable String playerId, @RequestParam(defaultValue = "DEFAULT") Realm realm) {
+        return scoreService.getScores(playerId, realm);
     }
 
     @GetMapping("/players/{playerId}/scores/compare/{otherPlayerId}")
     public Map<String, List<Score>> compareScores(@PathVariable String playerId,
-                                                  @PathVariable String otherPlayerId) {
-        return scoreService.compare(playerId, otherPlayerId);
+                                                  @PathVariable String otherPlayerId,
+                                                  @RequestParam(defaultValue = "DEFAULT") Realm realm) {
+        return scoreService.compare(playerId, otherPlayerId, realm);
     }
 
     @GetMapping("/players/{playerId}/scores/top")
-    public ResponseEntity<List<TopScore>> getTopScores(@PathVariable String playerId) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(scoreService.getTopScores(playerId));
+    public ResponseEntity<List<TopScore>> getTopScores(@PathVariable String playerId, @RequestParam(defaultValue = "DEFAULT") Realm realm) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(scoreService.getTopScores(playerId, realm));
     }
 
     @GetMapping("/players/{playerId}/scores/unplayed")
     public ResponseEntity<List<LeaderboardMetadata>> getUnplayedScores(@PathVariable String playerId,
-                                                                       @RequestParam double minStars, @RequestParam double maxStars) {
+                                                                       @RequestParam double minStars, @RequestParam double maxStars,
+                                                                       @RequestParam(defaultValue = "DEFAULT") Realm realm) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(scoreService.getUnplayedScoresBetweenStars(minStars, maxStars, playerId));
+                .body(scoreService.getUnplayedScoresBetweenStars(minStars, maxStars, playerId, realm));
     }
 
     @PostMapping("/players/scores/update")

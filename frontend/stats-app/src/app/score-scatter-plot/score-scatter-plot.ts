@@ -155,6 +155,7 @@ export class ScoreScatterPlot implements OnChanges, AfterViewInit, OnDestroy {
   @Input() selectionEnabled = false;
   @Input() highlightNoFail = false;
   @Input() sharedSongsOnly = false;
+  @Input() comparingRealms = false;
   @Input() topScores: TopScore[] = [];
   readonly selectedSongs = signal<{key: string; score: Score; color: string}[]>([]);
   readonly exportError = signal('');
@@ -172,7 +173,7 @@ export class ScoreScatterPlot implements OnChanges, AfterViewInit, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (this.viewInitialized && (changes['playerScores'] || changes['playerNames'] || changes['maximumDate']
-      || changes['compact'] || changes['selectionEnabled'] || changes['sharedSongsOnly'])) {
+      || changes['compact'] || changes['selectionEnabled'] || changes['sharedSongsOnly'] || changes['comparingRealms'])) {
       this.renderChart();
     } else if (this.viewInitialized && (changes['highlightNoFail'] || changes['topScores'])) {
       this.chart?.update('none');
@@ -388,13 +389,13 @@ export class ScoreScatterPlot implements OnChanges, AfterViewInit, OnDestroy {
       for (const {datasetIndex, index} of matches) {
         const [playerId, scores] = entries[datasetIndex];
         const row = document.createElement('span');
-        row.textContent = `${this.playerNames[playerId] ?? playerId}: ${scores[index].accuracy.toFixed(2)}%`;
+        row.textContent = `${this.playerNames[playerId] ?? playerId}: ${scores[index].accuracy.toFixed(2)}% | ${scores[index].stars.toFixed(2)} stars`;
         row.style.color = `rgb(${DEFAULT_DATASET_COLORS[datasetIndex % DEFAULT_DATASET_COLORS.length]})`;
         details.append(row);
       }
       if (matches.length < 2) {
         const missing = document.createElement('span');
-        missing.textContent = 'No matching score from the other player at this date.';
+        missing.textContent = `No matching score from the other ${this.comparingRealms ? 'realm' : 'player'} at this date.`;
         details.append(missing);
       }
     }

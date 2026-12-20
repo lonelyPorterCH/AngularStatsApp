@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.4] - 2026-12-20
+
+### Added
+
+- Select PPv2.9 or PPv3 on the score scatterplot and compare a player's scores across realms.
+
+### Changed
+
+- Store leaderboard metadata separately by realm. Score-only updates use each player's latest saved score date for both realms; full updates scan their histories.
+- Move the existing `scores/leaderboards.json` file to `scores/realms/Default.json` before upgrading; update everything to download PPv3 leaderboard data.
+- Check leaderboards missing from score histories directly; retain and report saved stars for unranked or unavailable difficulties.
+
 ## [2.7.3] - 2026-12-16
 
 ### Changed

@@ -3,7 +3,7 @@
     <div>
       <p class="eyebrow">Additional Stats</p>
       <h2>Beat Saber scores</h2>
-      <p>Track one player's ranked results, or compare two players when needed.</p>
+      <p>Track ranked results, compare players, or compare realms.</p>
     </div>
     <div class="comparison-page__actions">
       <button matButton="outlined" (click)="refreshScores(false)" [disabled]="refreshing() || generatingPlaylist() || !players().length">
@@ -32,6 +32,9 @@
         </ul>
         @if (summary.leaderboardStarsRefreshed) {
           <p>Leaderboards: {{ summary.leaderboardsChanged }}/{{ summary.leaderboardsChecked }} star values changed.</p>
+          @if (summary.leaderboardsSkipped) {
+            <p>{{ summary.leaderboardsSkipped }} unranked or unavailable leaderboards kept their saved star values.</p>
+          }
         } @else {
           <p>Leaderboard star values were not refreshed.</p>
         }
@@ -67,18 +70,41 @@
         }
       </select>
     </label>
+    <label>Realm
+      <select [(ngModel)]="selectedRealm" (ngModelChange)="onRealmChange()">
+        @for (realm of realms; track realm.id) {
+          <option [value]="realm.id">{{ realm.name }}</option>
+        }
+      </select>
+    </label>
     <label class="compare-toggle">
       <input type="checkbox" [(ngModel)]="compareMode" (ngModelChange)="onCompareModeChange()">
       Compare scores
     </label>
     @if (compareMode) {
-      <label>Compare with
-        <select [(ngModel)]="selectedOtherPlayer" (ngModelChange)="loadComparison()">
-          @for (player of players(); track player.id) {
-            <option [value]="player.id">{{ player.name }} ({{ player.id }})</option>
-          }
+      <label>Compare
+        <select [(ngModel)]="compareRealms" (ngModelChange)="loadComparison()">
+          <option [ngValue]="false">Players</option>
+          <option [ngValue]="true">Realms</option>
         </select>
       </label>
+      @if (compareRealms) {
+        <label>Compare with realm
+          <select [(ngModel)]="selectedOtherRealm" (ngModelChange)="loadComparison()">
+            @for (realm of realms; track realm.id) {
+              <option [value]="realm.id" [disabled]="realm.id === selectedRealm">{{ realm.name }}</option>
+            }
+          </select>
+        </label>
+      } @else {
+        <label>Compare with
+          <select [(ngModel)]="selectedOtherPlayer" (ngModelChange)="loadComparison()">
+            @for (player of players(); track player.id) {
+              <option [value]="player.id">{{ player.name }} ({{ player.id }})</option>
+            }
+          </select>
+        </label>
+      }
       <label class="compare-toggle">
         <input type="checkbox" [(ngModel)]="sharedSongsOnly">
         Only shared songs (same difficulty)
@@ -138,10 +164,16 @@
   } @else if (!players().length) {
     <p class="status">No tracked players found.</p>
   } @else {
+    @if (selectedRealm === 'PPV3' || (compareMode && compareRealms && selectedOtherRealm === 'PPV3')) {
+      @if (compareMode && compareRealms ? !scores()['PPV3']?.length : !scores()[selectedPlayer]?.length) {
+        <p class="status">No PPv3 scores are available. Update everything to download the realm, or check whether this player has ranked scores.</p>
+      }
+    }
     <div class="comparison-chart">
-      <app-score-scatter-plot [playerScores]="scores()" [playerNames]="playerNames()" [maximumDate]="maximumDate"
+      <app-score-scatter-plot [playerScores]="scores()" [playerNames]="chartNames()" [maximumDate]="maximumDate"
                              [selectionEnabled]="!compareMode" [highlightNoFail]="!compareMode && highlightNoFail"
                              [sharedSongsOnly]="compareMode && sharedSongsOnly"
+                             [comparingRealms]="compareMode && compareRealms"
                              [topScores]="!compareMode && highlightTopScores ? topScores() : []"></app-score-scatter-plot>
     </div>
     <label class="date-slider">

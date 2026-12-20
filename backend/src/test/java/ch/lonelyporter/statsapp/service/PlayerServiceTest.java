@@ -1,5 +1,6 @@
 package ch.lonelyporter.statsapp.service;
 
+import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.PlayerRepository;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
@@ -16,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,25 +43,28 @@ class PlayerServiceTest {
 
     @Test
     void addPlayerImportsProfileAndScores() {
-        List<ScoreRecord> scores = List.of(mock(ScoreRecord.class));
+        List<ScoreRecord> scores = List.of(new ScoreRecord(
+                new ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreEvent(1, LocalDateTime.MIN, 0, 0, "hash", false),
+                new ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata(1, "hash", "song", "author", 1, null)));
         when(apiAdapter.getPlayerDetails(PLAYER_ID)).thenReturn(Optional.of(player));
-        when(apiAdapter.loadScores(PLAYER_ID, LocalDateTime.MIN)).thenReturn(scores);
+        when(apiAdapter.loadScores(PLAYER_ID, LocalDateTime.MIN, Realm.DEFAULT)).thenReturn(scores);
 
         assertThat(service.addPlayer(PLAYER_ID)).isEqualTo(player);
 
         verify(playerRepository).savePlayer(player);
-        verify(scoreRepository).addScores(scores, PLAYER_ID);
+        verify(scoreRepository).addScores(Map.of(Realm.DEFAULT, scores, Realm.PPV3, List.of()), PLAYER_ID);
+        verify(apiAdapter).loadScores(PLAYER_ID, LocalDateTime.MIN, Realm.PPV3);
     }
 
     @Test
     void addPlayerTracksPlayersEvenWithoutRankedScores() {
         when(apiAdapter.getPlayerDetails(PLAYER_ID)).thenReturn(Optional.of(player));
-        when(apiAdapter.loadScores(PLAYER_ID, LocalDateTime.MIN)).thenReturn(List.of());
+        when(apiAdapter.loadScores(PLAYER_ID, LocalDateTime.MIN, Realm.DEFAULT)).thenReturn(List.of());
 
         service.addPlayer(PLAYER_ID);
 
         verify(playerRepository).savePlayer(player);
-        verify(scoreRepository).addScores(List.of(), PLAYER_ID);
+        verify(scoreRepository).addScores(Map.of(Realm.DEFAULT, List.of(), Realm.PPV3, List.of()), PLAYER_ID);
     }
 
     @Test
@@ -70,7 +75,7 @@ class PlayerServiceTest {
         assertThat(service.addPlayer(PLAYER_ID)).isEqualTo(player);
 
         verifyNoInteractions(apiAdapter);
-        verify(scoreRepository, never()).addScores(anyList(), anyString());
+        verify(scoreRepository, never()).addScores(anyMap(), anyString());
         verify(playerRepository, never()).savePlayer(any());
     }
 
@@ -91,20 +96,20 @@ class PlayerServiceTest {
 
         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         verifyNoInteractions(playerRepository);
-        verify(apiAdapter, never()).loadScores(anyString(), any());
-        verify(scoreRepository, never()).addScores(anyList(), anyString());
+        verify(apiAdapter, never()).loadScores(anyString(), any(), any());
+        verify(scoreRepository, never()).addScores(anyMap(), anyString());
     }
 
     @Test
     void addPlayerDoesNotSaveWhenScoreImportFails() {
         when(apiAdapter.getPlayerDetails(PLAYER_ID)).thenReturn(Optional.of(player));
-        when(apiAdapter.loadScores(PLAYER_ID, LocalDateTime.MIN))
+        when(apiAdapter.loadScores(PLAYER_ID, LocalDateTime.MIN, Realm.DEFAULT))
                 .thenThrow(new RestClientException("ScoreSaber unavailable"));
 
         var exception = assertThrows(ResponseStatusException.class, () -> service.addPlayer(PLAYER_ID));
 
         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
         verifyNoInteractions(playerRepository);
-        verify(scoreRepository, never()).addScores(anyList(), anyString());
+        verify(scoreRepository, never()).addScores(anyMap(), anyString());
     }
 }

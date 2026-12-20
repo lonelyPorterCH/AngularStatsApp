@@ -19,6 +19,9 @@ final class PercentageMapper {
             }
             return percentage;
         }
+        if (!Double.isFinite(reportedAccuracy)) {
+            throw new IllegalStateException("ScoreSaber returned non-finite accuracy");
+        }
         return reportedAccuracy <= 1 ? reportedAccuracy * 100 : reportedAccuracy;
     }
 }

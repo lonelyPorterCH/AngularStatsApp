@@ -1,8 +1,13 @@
 package ch.lonelyporter.statsapp.persistence;
 
+import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
+import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
+import ch.lonelyporter.statsapp.integration.scoresaber.ScoresaberApiAdapter;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresProperties;
+import ch.lonelyporter.statsapp.service.ScoreService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
 
@@ -10,8 +15,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
 
 class ScoreFileRepositoryFormatTest {
     private static final String HASH = "00DB999DD09E123C963B909B731E5D8AA0FA8B82";
@@ -19,23 +28,28 @@ class ScoreFileRepositoryFormatTest {
     @TempDir
     Path tempDir;
 
+    @BeforeEach
+    void createRealmDirectory() throws Exception {
+        Files.createDirectories(tempDir.resolve("realms"));
+    }
+
     @Test
     void newFormatComposesScoreEventsWithCompositeLeaderboardMetadataAndPreservesApiShape() throws Exception {
         ScoreFileRepository repository = createRepository();
-        repository.addScores(List.of(
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(
                 scoreRecord(407243, FIRST_DATE, 54.0, 6.14),
                 scoreRecord(407243, FIRST_DATE.plusDays(2), 61.0, 5.0),
                 scoreRecord(407355, FIRST_DATE.plusDays(3), 70.0, 4.65)
-        ), "player-1");
+        )), "player-1");
 
         String eventFile = Files.readString(tempDir.resolve("player-1.json"));
-        String leaderboardFile = Files.readString(tempDir.resolve("leaderboards.json"));
+        String leaderboardFile = Files.readString(tempDir.resolve("realms").resolve("Default.json"));
         assertThat(eventFile).contains("\"leaderboardId\"").doesNotContain("\"songName\"", "\"stars\"");
         assertThat(leaderboardFile).contains("\"songName\"", "\"stars\"", "\"difficulty\"", "\"characteristic\":\"Standard\"");
 
         ScoreFileRepository reloaded = createRepository();
         reloaded.readScores();
-        List<Score> scores = reloaded.loadScores("player-1");
+        List<Score> scores = reloaded.loadScores("player-1", Realm.DEFAULT);
 
         assertThat(scores).hasSize(3);
         assertThat(scores).extracting(Score::leaderboardId).containsExactly(407243L, 407243L, 407355L);
@@ -61,14 +75,14 @@ class ScoreFileRepositoryFormatTest {
     void refreshingMetadataChangesComposedCacheOnlyAndLeavesHistoricalEventsUnchanged() throws Exception {
         ScoreFileRepository repository = createRepository();
         ScoreRecord historical = scoreRecord(1475, FIRST_DATE, 88.25, 7.2);
-        repository.addScores(List.of(historical), "player-1");
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(historical)), "player-1");
         String originalEvents = Files.readString(tempDir.resolve("player-1.json"));
-        Score before = repository.loadScores("player-1").getFirst();
+        Score before = repository.loadScores("player-1", Realm.DEFAULT).getFirst();
 
         repository.refreshLeaderboardMetadata(List.of(new LeaderboardMetadata(1475, HASH, "renamed song",
-                "new author", 8.1, new SongDifficulty("Standard", SongDifficulty.Level.HARD))));
+                "new author", 8.1, new SongDifficulty("Standard", SongDifficulty.Level.HARD))), Realm.DEFAULT);
 
-        Score after = repository.loadScores("player-1").getFirst();
+        Score after = repository.loadScores("player-1", Realm.DEFAULT).getFirst();
         assertThat(Files.readString(tempDir.resolve("player-1.json"))).isEqualTo(originalEvents);
         assertThat(after.timeSet()).isEqualTo(before.timeSet());
         assertThat(after.timeSetMillis()).isEqualTo(before.timeSetMillis());
@@ -82,14 +96,14 @@ class ScoreFileRepositoryFormatTest {
     @Test
     void addingScoresDoesNotChangeCachedLeaderboardStars() {
         ScoreFileRepository repository = createRepository();
-        repository.addScores(List.of(scoreRecord(1475, FIRST_DATE, 88.25, 7.2)), "player-1");
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(scoreRecord(1475, FIRST_DATE, 88.25, 7.2))), "player-1");
 
-        repository.addScores(List.of(new ScoreRecord(
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(new ScoreRecord(
                 new ScoreEvent(1475, FIRST_DATE.plusDays(2), FIRST_DATE.plusDays(2)
                         .toInstant(java.time.ZoneOffset.UTC).toEpochMilli(), 91.5, HASH, false),
-                new LeaderboardMetadata(1475, HASH, "changed name", "changed author", 8.1, null))), "player-1");
+                new LeaderboardMetadata(1475, HASH, "changed name", "changed author", 8.1, null)))), "player-1");
 
-        List<Score> scores = repository.loadScores("player-1");
+        List<Score> scores = repository.loadScores("player-1", Realm.DEFAULT);
         assertThat(scores).hasSize(2);
         assertThat(scores).extracting(Score::stars).containsExactly(7.2, 7.2);
         assertThat(scores).extracting(Score::songName).containsOnly("song");
@@ -103,7 +117,7 @@ class ScoreFileRepositoryFormatTest {
 
     @Test
     void oldEventsWithoutNoFailRemainUnknownRatherThanBecomingFalse() throws Exception {
-        Files.writeString(tempDir.resolve("leaderboards.json"), """
+        Files.writeString(tempDir.resolve("realms").resolve("Default.json"), """
                 [{"leaderboardId":1475,"songHash":"%s","songName":"song","levelAuthorName":"author","stars":7.2}]
                 """.formatted(HASH));
         Files.writeString(tempDir.resolve("123.json"), """
@@ -113,31 +127,31 @@ class ScoreFileRepositoryFormatTest {
         ScoreFileRepository repository = createRepository();
         repository.readScores();
 
-        assertThat(repository.loadScores("123").getFirst().noFail()).isNull();
-        assertThat(new ObjectMapper().writeValueAsString(repository.loadScores("123")))
+        assertThat(repository.loadScores("123", Realm.DEFAULT).getFirst().noFail()).isNull();
+        assertThat(new ObjectMapper().writeValueAsString(repository.loadScores("123", Realm.DEFAULT)))
                 .contains("\"noFail\":null");
     }
 
     @Test
     void oldFilesRemainReadableAndRefreshBackfillsDifficultyWithoutChangingStarsOrEvents() throws Exception {
-        Files.writeString(tempDir.resolve("leaderboards.json"), """
+        Files.writeString(tempDir.resolve("realms").resolve("Default.json"), """
                 [{"leaderboardId":1475,"songHash":"%s","songName":"song","levelAuthorName":"author","stars":7.2}]
                 """.formatted(HASH));
         ScoreFileRepository repository = createRepository();
         repository.readScores();
-        repository.addScores(List.of(new ScoreRecord(
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(new ScoreRecord(
                 new ScoreEvent(1475, FIRST_DATE, 123, 80, HASH, null),
-                new LeaderboardMetadata(1475, HASH, "song", "author", 7.2, null))), "player-1");
-        assertThat(repository.loadScores("player-1").getFirst().difficulty()).isNull();
+                new LeaderboardMetadata(1475, HASH, "song", "author", 7.2, null)))), "player-1");
+        assertThat(repository.loadScores("player-1", Realm.DEFAULT).getFirst().difficulty()).isNull();
         String originalEvents = Files.readString(tempDir.resolve("player-1.json"));
 
         repository.refreshLeaderboardMetadata(List.of(
                 new LeaderboardMetadata(1475, HASH, "renamed", "renamed", 7.2,
-                        new SongDifficulty("OneSaber", SongDifficulty.Level.EXPERT_PLUS))));
+                        new SongDifficulty("OneSaber", SongDifficulty.Level.EXPERT_PLUS))), Realm.DEFAULT);
 
         ScoreFileRepository reloaded = createRepository();
         reloaded.readScores();
-        Score score = reloaded.loadScores("player-1").getFirst();
+        Score score = reloaded.loadScores("player-1", Realm.DEFAULT).getFirst();
         assertThat(score.difficulty()).isEqualTo(new SongDifficulty("OneSaber", SongDifficulty.Level.EXPERT_PLUS));
         assertThat(score.stars()).isEqualTo(7.2);
         assertThat(score.songName()).isEqualTo("song");
@@ -147,24 +161,113 @@ class ScoreFileRepositoryFormatTest {
     @Test
     void addingNewScoresBackfillsDifficultyButDoesNotRefreshStars() {
         ScoreFileRepository repository = createRepository();
-        repository.addScores(List.of(new ScoreRecord(new ScoreEvent(1475, FIRST_DATE, 123, 80, HASH, null),
-                new LeaderboardMetadata(1475, HASH, "song", "author", 7.2, null))), "player-1");
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(new ScoreRecord(new ScoreEvent(1475, FIRST_DATE, 123, 80, HASH, null),
+                new LeaderboardMetadata(1475, HASH, "song", "author", 7.2, null)))), "player-1");
 
-        repository.addScores(List.of(scoreRecord(1475, FIRST_DATE.plusDays(1), 90, 8.1)), "player-1");
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(scoreRecord(1475, FIRST_DATE.plusDays(1), 90, 8.1))), "player-1");
 
-        assertThat(repository.loadScores("player-1")).extracting(Score::difficulty)
+        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(Score::difficulty)
                 .containsOnly(new SongDifficulty("Standard", SongDifficulty.Level.HARD));
-        assertThat(repository.loadScores("player-1")).extracting(Score::stars).containsOnly(7.2);
+        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(Score::stars).containsOnly(7.2);
     }
 
     @Test
     void emptyScoreHistoryStillTracksPlayer() {
         ScoreFileRepository repository = createRepository();
-        repository.addScores(List.of(), "player-without-scores");
+        repository.addScores(Map.of(Realm.DEFAULT, List.of()), "player-without-scores");
 
         assertThat(repository.getAllPlayerIds()).containsExactly("player-without-scores");
-        assertThat(repository.loadScores("player-without-scores")).isEmpty();
+        assertThat(repository.loadScores("player-without-scores", Realm.DEFAULT)).isEmpty();
         assertThat(repository.mostRecentScoreDate("player-without-scores")).isEmpty();
+    }
+
+    @Test
+    void realmsShareEventsAndKeepStarsSeparateAcrossRestarts() {
+        ScoreFileRepository repository = createRepository();
+        ScoreRecord original = scoreRecord(1475, FIRST_DATE, 88.25, 7.2);
+        ScoreRecord otherRealm = scoreRecord(1475, FIRST_DATE, 88.25, 8.5);
+        assertThat(repository.addScores(Map.of(Realm.DEFAULT, List.of(original)), "player-1")).isEqualTo(1);
+        assertThat(repository.addScores(Map.of(Realm.PPV3, List.of(otherRealm)), "player-1")).isZero();
+        ScoreFileRepository reloaded = createRepository();
+        reloaded.readScores();
+        assertThat(reloaded.loadScores("player-1", Realm.DEFAULT)).extracting(Score::stars).containsExactly(7.2);
+        assertThat(reloaded.loadScores("player-1", Realm.PPV3)).extracting(Score::stars).containsExactly(8.5);
+        assertThat(reloaded.mostRecentScoreDate("player-1")).contains(FIRST_DATE);
+    }
+
+    @Test
+    void newRealmDoesNotAssumeExistingScoresHaveLeaderboardMetadata() {
+        ScoreFileRepository repository = createRepository();
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(scoreRecord(1475, FIRST_DATE, 88.25, 7.2))), "player-1");
+        assertThat(repository.loadScores("player-1", Realm.PPV3)).isEmpty();
+        assertThat(repository.mostRecentScoreDate("player-1")).contains(FIRST_DATE);
+    }
+
+    @Test
+    void deduplicatesAcrossRealmsWithoutDroppingDistinctSubsecondScores() {
+        ScoreFileRepository repository = createRepository();
+        ScoreRecord first = scoreRecord(1475, FIRST_DATE.plusNanos(100_000_000), 88, 7.2);
+        ScoreRecord second = scoreRecord(1475, FIRST_DATE.plusNanos(200_000_000), 89, 7.2);
+        assertThat(repository.addScores(Map.of(Realm.DEFAULT, List.of(first, second)), "player-1")).isEqualTo(2);
+        assertThat(repository.addScores(Map.of(Realm.PPV3, List.of(first, second)), "player-1")).isZero();
+        assertThat(repository.loadScores("player-1", Realm.PPV3)).hasSize(2);
+    }
+
+    @Test
+    void failingToSaveSecondRealmDoesNotAdvanceLatestScoreAndRetrySucceeds() throws Exception {
+        ScoreFileRepository repository = createRepository();
+        ScoreRecord old = scoreRecord(1, FIRST_DATE, 80, 5);
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(old), Realm.PPV3, List.of(old)), "player-1");
+        String oldEvents = Files.readString(tempDir.resolve("player-1.json"));
+        Path ppv3File = tempDir.resolve("realms").resolve("PPv3.json");
+        String oldPpv3 = Files.readString(ppv3File);
+        Files.delete(ppv3File);
+        Files.createDirectory(ppv3File);
+        ScoreRecord newDefault = scoreRecord(2, FIRST_DATE.plusDays(1), 90, 6);
+        ScoreRecord newPpv3 = scoreRecord(2, FIRST_DATE.plusDays(1), 90, 7);
+        Map<Realm, List<ScoreRecord>> histories = Map.of(
+                Realm.DEFAULT, List.of(newDefault), Realm.PPV3, List.of(newPpv3));
+
+        assertThatThrownBy(() -> repository.addScores(histories, "player-1"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(repository.mostRecentScoreDate("player-1")).contains(FIRST_DATE);
+        assertThat(Files.readString(tempDir.resolve("player-1.json"))).isEqualTo(oldEvents);
+
+        Files.delete(ppv3File);
+        Files.writeString(ppv3File, oldPpv3);
+        assertThat(repository.addScores(histories, "player-1")).isEqualTo(1);
+        ScoreFileRepository reloaded = createRepository();
+        reloaded.readScores();
+        assertThat(reloaded.mostRecentScoreDate("player-1")).contains(FIRST_DATE.plusDays(1));
+        assertThat(reloaded.loadScores("player-1", Realm.DEFAULT)).extracting(Score::stars).containsExactly(5.0, 6.0);
+        assertThat(reloaded.loadScores("player-1", Realm.PPV3)).extracting(Score::stars).containsExactly(5.0, 7.0);
+        assertThat(Files.exists(tempDir.resolve("realms").resolve("Default.cursors.json"))).isFalse();
+        assertThat(Files.exists(tempDir.resolve("realms").resolve("PPv3.cursors.json"))).isFalse();
+    }
+
+    @Test
+    void fullRefreshPreservesUnrankedHistoryAndPersistsBothRealms() {
+        ScoreFileRepository repository = createRepository();
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(
+                scoreRecord(420813, FIRST_DATE, 80, 3.75),
+                scoreRecord(378371, FIRST_DATE, 81, 5.25),
+                scoreRecord(3, FIRST_DATE, 90, 6))), "player-1");
+        repository.addScores(Map.of(Realm.PPV3, List.of(scoreRecord(3, FIRST_DATE, 90, 7))), "player-1");
+        ScoresaberApiAdapter api = mock(ScoresaberApiAdapter.class);
+        when(api.loadScores("player-1", Realm.DEFAULT)).thenReturn(List.of(scoreRecord(3, FIRST_DATE, 90, 8)));
+        when(api.loadScores("player-1", Realm.PPV3)).thenReturn(List.of(scoreRecord(3, FIRST_DATE, 90, 9)));
+        when(api.findRankedLeaderboard(420813, Realm.DEFAULT)).thenReturn(Optional.empty());
+        when(api.findRankedLeaderboard(378371, Realm.DEFAULT)).thenReturn(Optional.empty());
+
+        var summary = new ScoreService(repository, api)
+                .updateAllScores(List.of(new Player("player-1", "Player", "CH", 1)), true);
+
+        assertThat(summary.leaderboardsSkipped()).isEqualTo(2);
+        ScoreFileRepository reloaded = createRepository();
+        reloaded.readScores();
+        assertThat(reloaded.loadScores("player-1", Realm.DEFAULT)).extracting(Score::stars)
+                .containsExactly(3.75, 5.25, 8.0);
+        assertThat(reloaded.loadScores("player-1", Realm.PPV3)).extracting(Score::stars).containsExactly(9.0);
     }
 
     private ScoreFileRepository createRepository() {

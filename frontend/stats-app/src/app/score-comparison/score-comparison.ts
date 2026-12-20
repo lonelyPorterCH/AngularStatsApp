@@ -1,11 +1,11 @@
 import {Component, inject, OnDestroy, OnInit, signal} from '@angular/core';
-import {Subscription} from 'rxjs';
+import {forkJoin, Subscription} from 'rxjs';
 import {DatePipe} from '@angular/common';
 import {FormBuilder, FormsModule, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatButton} from '@angular/material/button';
 import {MatIcon} from '@angular/material/icon';
 import {Player, Score, ScoreUpdateSummary, TopScore} from '../models/score';
-import {ScoreService} from '../services/score-service';
+import {Realm, ScoreService} from '../services/score-service';
 import {ScoreScatterPlot} from '../score-scatter-plot/score-scatter-plot';
 import {buildBeatSaberPlaylist, downloadBeatSaberPlaylist} from '../score-scatter-plot/beatsaber-playlist';
 
@@ -18,9 +18,17 @@ import {buildBeatSaberPlaylist, downloadBeatSaberPlaylist} from '../score-scatte
 export class ScoreComparison implements OnInit, OnDestroy {
   players = signal<Player[]>([]);
   playerNames = signal<Record<string, string>>({});
+  chartNames = signal<Record<string, string>>({});
   scores = signal<Record<string, Score[]>>({});
   selectedPlayer = '';
   selectedOtherPlayer = '';
+  selectedRealm: Realm = 'DEFAULT';
+  selectedOtherRealm: Realm = 'PPV3';
+  compareRealms = false;
+  readonly realms: {id: Realm; name: string}[] = [
+    {id: 'DEFAULT', name: 'PPv2.9'},
+    {id: 'PPV3', name: 'PPv3'}
+  ];
   compareMode = false;
   sharedSongsOnly = false;
   highlightNoFail = false;
@@ -29,6 +37,7 @@ export class ScoreComparison implements OnInit, OnDestroy {
   readonly topScoresError = signal('');
   private topScoresRequest?: Subscription;
   private unplayedRequest?: Subscription;
+  private scoresRequest?: Subscription;
   readonly showPlaylistOptions = signal(false);
   readonly generatingPlaylist = signal(false);
   readonly playlistMessage = signal('');
@@ -60,6 +69,7 @@ export class ScoreComparison implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.topScoresRequest?.unsubscribe();
     this.unplayedRequest?.unsubscribe();
+    this.scoresRequest?.unsubscribe();
   }
 
   generateUnplayedPlaylist(form?: HTMLFormElement): void {
@@ -81,7 +91,7 @@ export class ScoreComparison implements OnInit, OnDestroy {
     const playerId = this.selectedPlayer;
     const author = this.playerNames()[playerId] ?? 'StatsApp';
     this.generatingPlaylist.set(true);
-    this.unplayedRequest = this.scoreService.getUnplayedScores(playerId, minStars, maxStars).subscribe({
+    this.unplayedRequest = this.scoreService.getUnplayedScores(playerId, minStars, maxStars, this.selectedRealm).subscribe({
       next: leaderboards => {
         if (!leaderboards.length) {
           this.playlistMessage.set('No unplayed ranked difficulties were found in this star range.');
@@ -110,7 +120,7 @@ export class ScoreComparison implements OnInit, OnDestroy {
     if (!this.highlightTopScores || this.compareMode || !this.selectedPlayer) {
       return;
     }
-    this.topScoresRequest = this.scoreService.getTopScores(this.selectedPlayer).subscribe({
+    this.topScoresRequest = this.scoreService.getTopScores(this.selectedPlayer, this.selectedRealm).subscribe({
       next: scores => this.topScores.set(scores),
       error: () => this.topScoresError.set(
         'Could not load the current top 10 from ScoreSaber. Uncheck and recheck the option to retry.')
@@ -153,6 +163,7 @@ export class ScoreComparison implements OnInit, OnDestroy {
   }
 
   loadComparison(): void {
+    this.scoresRequest?.unsubscribe();
     this.unplayedRequest?.unsubscribe();
     this.generatingPlaylist.set(false);
     this.playlistMessage.set('');
@@ -162,8 +173,30 @@ export class ScoreComparison implements OnInit, OnDestroy {
     }
     this.loading.set(true);
     this.error.set('');
+    if (this.compareMode && this.compareRealms) {
+      const realm = this.selectedRealm;
+      const other = this.selectedOtherRealm;
+      this.chartNames.set(Object.fromEntries(this.realms.map(item => [item.id, item.name])));
+      this.scoresRequest = forkJoin({
+        first: this.scoreService.getScores(this.selectedPlayer, realm),
+        second: this.scoreService.getScores(this.selectedPlayer, other)
+      }).subscribe({
+        next: result => {
+          const scores = {[realm]: result.first, [other]: result.second};
+          this.scores.set(scores);
+          this.updateDateRange(scores);
+        },
+        error: () => {
+          this.loading.set(false);
+          this.error.set('Could not load the realm comparison.');
+        },
+        complete: () => this.loading.set(false)
+      });
+      return;
+    }
+    this.chartNames.set(this.playerNames());
     if (this.compareMode && this.selectedOtherPlayer) {
-      this.scoreService.compareScores(this.selectedPlayer, this.selectedOtherPlayer).subscribe({
+      this.scoresRequest = this.scoreService.compareScores(this.selectedPlayer, this.selectedOtherPlayer, this.selectedRealm).subscribe({
         next: scores => {
           this.scores.set(scores);
           this.updateDateRange(scores);
@@ -176,7 +209,7 @@ export class ScoreComparison implements OnInit, OnDestroy {
       });
       return;
     }
-    this.scoreService.getScores(this.selectedPlayer).subscribe({
+    this.scoresRequest = this.scoreService.getScores(this.selectedPlayer, this.selectedRealm).subscribe({
       next: scores => {
         const scoreMap = {[this.selectedPlayer]: scores};
         this.scores.set(scoreMap);
@@ -196,6 +229,13 @@ export class ScoreComparison implements OnInit, OnDestroy {
   }
 
   onCompareModeChange(): void {
+    this.loadComparison();
+  }
+
+  onRealmChange(): void {
+    if (this.selectedRealm === this.selectedOtherRealm) {
+      this.selectedOtherRealm = this.selectedRealm === 'DEFAULT' ? 'PPV3' : 'DEFAULT';
+    }
     this.loadComparison();
   }
 

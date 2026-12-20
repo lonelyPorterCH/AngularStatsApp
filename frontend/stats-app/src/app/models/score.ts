@@ -43,4 +43,5 @@ export interface ScoreUpdateSummary {
   leaderboardStarsRefreshed: boolean;
   leaderboardsChanged: number;
   leaderboardsChecked: number;
+  leaderboardsSkipped: number;
 }

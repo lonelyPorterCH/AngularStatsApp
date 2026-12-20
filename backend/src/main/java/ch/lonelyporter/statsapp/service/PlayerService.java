@@ -3,6 +3,8 @@ package ch.lonelyporter.statsapp.service;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.PlayerRepository;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRepository;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresaberApiAdapter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -11,6 +13,7 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,9 +55,12 @@ public class PlayerService {
         try {
             Player player = apiAdapter.getPlayerDetails(playerId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "ScoreSaber player not found"));
-            var scores = apiAdapter.loadScores(playerId, LocalDateTime.MIN);
+            var histories = new EnumMap<Realm, List<ScoreRecord>>(Realm.class);
+            for (Realm realm : Realm.values()) {
+                histories.put(realm, apiAdapter.loadScores(playerId, LocalDateTime.MIN, realm));
+            }
             playerRepository.savePlayer(player);
-            scoreRepository.addScores(scores, playerId);
+            scoreRepository.addScores(histories, playerId);
             return player;
         } catch (RestClientException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not load player from ScoreSaber", exception);

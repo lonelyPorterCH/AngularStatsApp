@@ -59,7 +59,7 @@ class ScoreMapperTest {
         var score = new PlayerScoresDto.Score(1, null, 0, java.time.Instant.EPOCH, List.of());
         var map = new PlayerScoresDto.Map("hash", "Song", "Mapper");
         var leaderboard = new PlayerScoresDto.Leaderboard(1, map, 0,
-                new PlayerScoresDto.Realm("RANKED", 0), new PlayerScoresDto.Difficulty(5, "SoloStandard"));
+                new PlayerScoresDto.Realm(1, "RANKED", 0), new PlayerScoresDto.Difficulty(5, "SoloStandard"));
         var playerScore = new PlayerScoresDto.PlayerScore(score, leaderboard);
         var playerScores = List.of(playerScore);
 

@@ -43,7 +43,7 @@ describe('ScoreComparison player registration', () => {
     expect(service.getUnplayedScores).not.toHaveBeenCalled();
     component.playlistForm.setValue({minStars: 7, maxStars: 7.5});
     component.generateUnplayedPlaylist();
-    expect(service.getUnplayedScores).toHaveBeenCalledWith(player.id, 7, 7.5);
+    expect(service.getUnplayedScores).toHaveBeenCalledWith(player.id, 7, 7.5, 'DEFAULT');
     expect(component.playlistMessage()).toContain('No unplayed');
     expect(component.generatingPlaylist()).toBe(false);
   });
@@ -99,7 +99,7 @@ describe('ScoreComparison player registration', () => {
     input.value = '6.25';
     input.dispatchEvent(new Event('input', {bubbles: true}));
     form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
-    expect(service.getUnplayedScores).toHaveBeenCalledWith(player.id, 6.25, 7.5);
+    expect(service.getUnplayedScores).toHaveBeenCalledWith(player.id, 6.25, 7.5, 'DEFAULT');
     fixture.destroy();
   });
 
@@ -131,6 +131,20 @@ describe('ScoreComparison player registration', () => {
     expect(component.sharedSongsOnly).toBe(false);
   });
 
+  it('loads the selected player in both realms when comparing realms', () => {
+    component.selectedPlayer = player.id;
+    component.compareMode = true;
+    component.compareRealms = true;
+    component.loadComparison();
+    expect(service.getScores).toHaveBeenCalledWith(player.id, 'DEFAULT');
+    expect(service.getScores).toHaveBeenCalledWith(player.id, 'PPV3');
+    expect(Object.keys(component.scores())).toEqual(['DEFAULT', 'PPV3']);
+    expect(component.chartNames()).toEqual({DEFAULT: 'PPv2.9', PPV3: 'PPv3'});
+    component.selectedRealm = 'PPV3';
+    component.onRealmChange();
+    expect(component.selectedOtherRealm).toBe('DEFAULT');
+  });
+
   it('fetches top scores only on demand and refetches on player changes and re-enabling', () => {
     component.selectedPlayer = player.id;
     expect(component.highlightTopScores).toBe(false);
@@ -142,7 +156,7 @@ describe('ScoreComparison player registration', () => {
     expect(service.getTopScores).toHaveBeenCalledTimes(2);
     component.selectedPlayer = '456';
     component.loadComparison();
-    expect(service.getTopScores).toHaveBeenLastCalledWith('456');
+    expect(service.getTopScores).toHaveBeenLastCalledWith('456', 'DEFAULT');
     component.highlightTopScores = false;
     component.refreshTopScores();
     expect(component.topScores()).toEqual([]);
@@ -206,7 +220,7 @@ describe('ScoreComparison player registration', () => {
     expect(component.players()).toEqual([player]);
     expect(component.playerNames()[player.id]).toBe(player.name);
     expect(component.selectedPlayer).toBe(player.id);
-    expect(service.getScores).toHaveBeenCalledWith(player.id);
+    expect(service.getScores).toHaveBeenCalledWith(player.id, 'DEFAULT');
     expect(component.addPlayerForm.controls.playerId.value).toBe('');
     expect(component.addingPlayer()).toBe(false);
   });
@@ -272,7 +286,8 @@ describe('ScoreComparison player registration', () => {
       players: [{playerId: player.id, playerName: player.name, scoresAdded: 5}],
       leaderboardStarsRefreshed: true,
       leaderboardsChanged: 200,
-      leaderboardsChecked: 2000
+      leaderboardsChecked: 2000,
+      leaderboardsSkipped: 2
     };
     component.players.set([player]);
     component.selectedPlayer = player.id;
@@ -283,16 +298,17 @@ describe('ScoreComparison player registration', () => {
     expect(service.updateAllScores).toHaveBeenCalledWith(true);
     expect(component.updateSummary()).toEqual(summary);
     expect(component.refreshing()).toBe(false);
-    expect(service.getScores).toHaveBeenCalledWith(player.id);
+    expect(service.getScores).toHaveBeenCalledWith(player.id, 'DEFAULT');
   });
 
   it('renders the update summary as a labeled dialog and dismisses it', () => {
     const fixture = TestBed.createComponent(ScoreComparison);
     const summary: ScoreUpdateSummary = {
       players: [{playerId: player.id, playerName: player.name, scoresAdded: 5}],
-      leaderboardStarsRefreshed: false,
+      leaderboardStarsRefreshed: true,
       leaderboardsChanged: 0,
-      leaderboardsChecked: 0
+      leaderboardsChecked: 1,
+      leaderboardsSkipped: 2
     };
     fixture.componentInstance.updateSummary.set(summary);
     fixture.detectChanges();
@@ -300,6 +316,7 @@ describe('ScoreComparison player registration', () => {
     expect(dialog.open).toBe(true);
     expect(dialog.getAttribute('aria-labelledby')).toBe('update-summary-title');
     expect(dialog.textContent).toContain('New player: 5 scores');
+    expect(dialog.textContent).toContain('2 unranked or unavailable leaderboards kept their saved star values.');
     dialog.querySelector<HTMLButtonElement>('[aria-label="Close update summary"]')!.click();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('dialog')).toBeNull();

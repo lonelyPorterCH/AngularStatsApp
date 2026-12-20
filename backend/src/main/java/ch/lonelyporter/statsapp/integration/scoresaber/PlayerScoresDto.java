@@ -24,7 +24,7 @@ public record PlayerScoresDto(List<PlayerScore> data, Metadata metadata) {
     public record Map(String hash, String songName, String levelAuthorName) {
     }
 
-    public record Realm(String leaderboardStatus, double stars) {
+    public record Realm(Integer realmId, String leaderboardStatus, double stars) {
     }
 
     public record Metadata(int page, int itemsPerPage, int totalItems, int totalPages) {

@@ -42,7 +42,7 @@ describe('ScoreService', () => {
   it('encodes player ids when comparing scores', async () => {
     const promise = firstValueFrom(service.compareScores('player one', 'player/two'));
     const request = httpTesting.expectOne(
-      `${environment.scoresApiBaseUrl}/players/player%20one/scores/compare/player%2Ftwo`
+      `${environment.scoresApiBaseUrl}/players/player%20one/scores/compare/player%2Ftwo?realm=DEFAULT`
     );
     expect(request.request.method).toBe('GET');
     request.flush({});
@@ -52,7 +52,7 @@ describe('ScoreService', () => {
   it('fetches current top scores on every call with caching disabled', async () => {
     for (let index = 0; index < 2; index++) {
       const promise = firstValueFrom(service.getTopScores('player one'));
-      const request = httpTesting.expectOne(`${environment.scoresApiBaseUrl}/players/player%20one/scores/top`);
+      const request = httpTesting.expectOne(`${environment.scoresApiBaseUrl}/players/player%20one/scores/top?realm=DEFAULT`);
       expect(request.request.method).toBe('GET');
       expect(request.request.headers.get('Cache-Control')).toBe('no-cache, no-store');
       request.flush([]);
@@ -63,7 +63,7 @@ describe('ScoreService', () => {
   it('requests unplayed difficulties for the player and star range', async () => {
     const promise = firstValueFrom(service.getUnplayedScores('player one', 7, 7.5));
     const request = httpTesting.expectOne(
-      `${environment.scoresApiBaseUrl}/players/player%20one/scores/unplayed?minStars=7&maxStars=7.5`);
+      `${environment.scoresApiBaseUrl}/players/player%20one/scores/unplayed?minStars=7&maxStars=7.5&realm=DEFAULT`);
     expect(request.request.headers.get('Cache-Control')).toBe('no-cache, no-store');
     request.flush([]);
     expect(await promise).toEqual([]);
@@ -74,7 +74,8 @@ describe('ScoreService', () => {
       players: [{playerId: 'player-1', playerName: 'Player One', scoresAdded: 3}],
       leaderboardStarsRefreshed: false,
       leaderboardsChanged: 0,
-      leaderboardsChecked: 0
+      leaderboardsChecked: 0,
+      leaderboardsSkipped: 0
     };
     const promise = firstValueFrom(service.updateAllScores(false));
     const request = httpTesting.expectOne(`${environment.scoresApiBaseUrl}/players/scores/update`);

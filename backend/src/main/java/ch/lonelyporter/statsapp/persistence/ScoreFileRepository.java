@@ -18,10 +18,9 @@ import java.util.stream.Stream;
 @Repository
 public class ScoreFileRepository implements ScoreRepository {
     public static final String JSON = ".json";
-    private static final String LEADERBOARDS_FILE = "leaderboards.json";
     private static final int LOCK_STRIPES = 64;
     private final Map<String, List<ScoreEvent>> playerScores = new ConcurrentHashMap<>();
-    private final Map<LeaderboardKey, LeaderboardMetadata> leaderboards = new ConcurrentHashMap<>();
+    private final Map<Realm, Map<LeaderboardKey, LeaderboardMetadata>> leaderboards = new EnumMap<>(Realm.class);
     private final Object[] playerLocks = createPlayerLocks();
     private final Object leaderboardLock = new Object();
     private final ObjectMapper mapper;
@@ -30,17 +29,24 @@ public class ScoreFileRepository implements ScoreRepository {
     public ScoreFileRepository(ObjectMapper mapper, ScoresProperties properties) {
         this.mapper = mapper;
         this.properties = properties;
+        for (Realm realm : Realm.values()) {
+            leaderboards.put(realm, new LinkedHashMap<>());
+        }
     }
 
     @PostConstruct
     void readScores() {
         Path directory = storageDirectory();
         ensureDirectoryExists(directory);
-        readLeaderboards();
+        if (Files.exists(directory.resolve("leaderboards.json"))) {
+            throw new IllegalStateException("Move leaderboards.json to realms\\Default.json before starting StatsApp");
+        }
+        for (Realm realm : Realm.values()) {
+            readLeaderboards(realm);
+        }
         try (Stream<Path> paths = Files.list(directory)) {
             paths.filter(path -> path.toString().endsWith(JSON)
-                            && !path.getFileName().toString().equals("players.json")
-                            && !path.getFileName().toString().equals(LEADERBOARDS_FILE))
+                            && !path.getFileName().toString().equals("players.json"))
                     .forEach(this::readPlayerScoreFile);
         } catch (IOException exception) {
             throw new IllegalStateException("Unable to list score files in directory " + directory, exception);
@@ -48,35 +54,58 @@ public class ScoreFileRepository implements ScoreRepository {
     }
 
     @Override
-    public List<Score> loadScores(String playerId) {
+    public List<Score> loadScores(String playerId, Realm realm) {
         synchronized (lockFor(playerId)) {
             synchronized (leaderboardLock) {
                 return new ArrayList<>(playerScores.getOrDefault(playerId, List.of()).stream()
-                        .map(this::composeScore)
+                        .filter(event -> leaderboards.get(realm).containsKey(new LeaderboardKey(event.leaderboardId(), event.songHash())))
+                        .map(event -> composeScore(event, realm))
                         .toList());
             }
         }
     }
 
     @Override
-    public void addScores(List<ScoreRecord> scores, String playerId) {
+    public int addScores(Map<Realm, List<ScoreRecord>> scoresByRealm, String playerId) {
         synchronized (lockFor(playerId)) {
-            List<ScoreEvent> events = new ArrayList<>(scores.size());
-            List<LeaderboardMetadata> metadata = new ArrayList<>(scores.size());
-            for (ScoreRecord score : scores) {
-                validateScoreRecord(score);
-                events.add(score.event());
-                metadata.add(score.leaderboard());
+            List<ScoreEvent> events = new ArrayList<>();
+            Map<Realm, List<LeaderboardMetadata>> metadataByRealm = new EnumMap<>(Realm.class);
+            for (Map.Entry<Realm, List<ScoreRecord>> entry : scoresByRealm.entrySet()) {
+                List<LeaderboardMetadata> metadata = new ArrayList<>();
+                for (ScoreRecord score : entry.getValue()) {
+                    validateScoreRecord(score);
+                    events.add(score.event());
+                    metadata.add(score.leaderboard());
+                }
+                metadataByRealm.put(entry.getKey(), metadata);
             }
 
             synchronized (leaderboardLock) {
-                persistNewLeaderboards(metadata);
+                // Save realm metadata before advancing the shared score history.
+                for (Realm realm : Realm.values()) {
+                    if (metadataByRealm.containsKey(realm)) {
+                        persistNewLeaderboards(metadataByRealm.get(realm), realm);
+                    }
+                }
                 List<ScoreEvent> updatedScores = new ArrayList<>(playerScores.getOrDefault(playerId, List.of()));
-                updatedScores.addAll(events);
+                Map<EventKey, List<LocalDateTime>> existing = new HashMap<>();
+                updatedScores.forEach(event -> existing.computeIfAbsent(eventKey(event), ignored -> new ArrayList<>())
+                        .add(event.timeSet()));
+                List<ScoreEvent> additions = events.stream().filter(event -> {
+                    List<LocalDateTime> times = existing.computeIfAbsent(eventKey(event), ignored -> new ArrayList<>());
+                    boolean duplicate = times.stream().anyMatch(time -> time.equals(event.timeSet())
+                            || time.getNano() == 0 || event.timeSet().getNano() == 0);
+                    if (!duplicate) {
+                        times.add(event.timeSet());
+                    }
+                    return !duplicate;
+                }).toList();
+                updatedScores.addAll(additions);
                 try {
                     AtomicFileWriter.replace(storageDirectory().resolve(playerId + JSON),
                             mapper.writeValueAsBytes(updatedScores));
                     playerScores.put(playerId, updatedScores);
+                    return additions.size();
                 } catch (IOException | RuntimeException exception) {
                     throw new IllegalStateException("Unable to save scores for player " + playerId, exception);
                 }
@@ -85,9 +114,10 @@ public class ScoreFileRepository implements ScoreRepository {
     }
 
     @Override
-    public void refreshLeaderboardMetadata(List<LeaderboardMetadata> refreshedLeaderboards) {
+    public void refreshLeaderboardMetadata(List<LeaderboardMetadata> refreshedLeaderboards, Realm realm) {
         synchronized (leaderboardLock) {
-            Map<LeaderboardKey, LeaderboardMetadata> updatedLeaderboards = new LinkedHashMap<>(leaderboards);
+            Map<LeaderboardKey, LeaderboardMetadata> current = leaderboards.get(realm);
+            Map<LeaderboardKey, LeaderboardMetadata> updatedLeaderboards = new LinkedHashMap<>(current);
             for (LeaderboardMetadata metadata : refreshedLeaderboards) {
                 validateLeaderboard(metadata);
                 LeaderboardKey key = keyFor(metadata);
@@ -100,19 +130,18 @@ public class ScoreFileRepository implements ScoreRepository {
                             metadata.difficulty() != null ? metadata.difficulty() : existing.difficulty()));
                 }
             }
-            if (updatedLeaderboards.equals(leaderboards)) {
+            if (updatedLeaderboards.equals(current)) {
                 return;
             }
-            persistLeaderboards(updatedLeaderboards);
-            leaderboards.clear();
-            leaderboards.putAll(updatedLeaderboards);
+            persistLeaderboards(updatedLeaderboards, realm);
+            leaderboards.put(realm, updatedLeaderboards);
         }
     }
 
     @Override
-    public List<LeaderboardMetadata> getAllLeaderboardMetadata() {
+    public List<LeaderboardMetadata> getAllLeaderboardMetadata(Realm realm) {
         synchronized (leaderboardLock) {
-            return new ArrayList<>(leaderboards.values());
+            return new ArrayList<>(leaderboards.get(realm).values());
         }
     }
 
@@ -120,8 +149,7 @@ public class ScoreFileRepository implements ScoreRepository {
     public Optional<LocalDateTime> mostRecentScoreDate(String playerId) {
         synchronized (lockFor(playerId)) {
             return playerScores.getOrDefault(playerId, List.of()).stream()
-                    .map(ScoreEvent::timeSet)
-                    .max(Comparator.naturalOrder());
+                    .map(ScoreEvent::timeSet).max(Comparator.naturalOrder());
         }
     }
 
@@ -130,8 +158,8 @@ public class ScoreFileRepository implements ScoreRepository {
         return new ArrayList<>(playerScores.keySet());
     }
 
-    private void readLeaderboards() {
-        Path file = storageDirectory().resolve(LEADERBOARDS_FILE);
+    private void readLeaderboards(Realm realm) {
+        Path file = leaderboardFile(realm);
         if (!Files.exists(file)) {
             return;
         }
@@ -140,7 +168,7 @@ public class ScoreFileRepository implements ScoreRepository {
             });
             for (LeaderboardMetadata metadata : entries) {
                 validateLeaderboard(metadata);
-                if (leaderboards.putIfAbsent(keyFor(metadata), metadata) != null) {
+                if (leaderboards.get(realm).putIfAbsent(keyFor(metadata), metadata) != null) {
                     throw new IllegalStateException("Duplicate leaderboard metadata for " + keyFor(metadata));
                 }
             }
@@ -157,8 +185,9 @@ public class ScoreFileRepository implements ScoreRepository {
             });
             for (ScoreEvent event : events) {
                 validateScoreEvent(event);
-                if (!leaderboards.containsKey(new LeaderboardKey(event.leaderboardId(), event.songHash()))) {
-                    throw new IllegalStateException("No leaderboard metadata for score event "
+                LeaderboardKey key = new LeaderboardKey(event.leaderboardId(), event.songHash());
+                if (leaderboards.values().stream().noneMatch(realmLeaderboards -> realmLeaderboards.containsKey(key))) {
+                    throw new IllegalStateException("No leaderboard metadata in any realm for score event "
                             + event.leaderboardId() + "/" + event.songHash());
                 }
             }
@@ -168,8 +197,8 @@ public class ScoreFileRepository implements ScoreRepository {
         }
     }
 
-    private Score composeScore(ScoreEvent event) {
-        LeaderboardMetadata metadata = leaderboards.get(new LeaderboardKey(event.leaderboardId(), event.songHash()));
+    private Score composeScore(ScoreEvent event, Realm realm) {
+        LeaderboardMetadata metadata = leaderboards.get(realm).get(new LeaderboardKey(event.leaderboardId(), event.songHash()));
         if (metadata == null) {
             throw new IllegalStateException("No leaderboard metadata for score event "
                     + event.leaderboardId() + "/" + event.songHash());
@@ -179,8 +208,9 @@ public class ScoreFileRepository implements ScoreRepository {
                 event.noFail());
     }
 
-    private void persistNewLeaderboards(List<LeaderboardMetadata> additions) {
-        Map<LeaderboardKey, LeaderboardMetadata> updatedLeaderboards = new LinkedHashMap<>(leaderboards);
+    private void persistNewLeaderboards(List<LeaderboardMetadata> additions, Realm realm) {
+        Map<LeaderboardKey, LeaderboardMetadata> current = leaderboards.get(realm);
+        Map<LeaderboardKey, LeaderboardMetadata> updatedLeaderboards = new LinkedHashMap<>(current);
         additions.forEach(metadata -> {
             validateLeaderboard(metadata);
             LeaderboardKey key = keyFor(metadata);
@@ -193,17 +223,17 @@ public class ScoreFileRepository implements ScoreRepository {
                         existing.levelAuthorName(), existing.stars(), difficulty);
             });
         });
-        if (updatedLeaderboards.equals(leaderboards)) {
+        if (updatedLeaderboards.equals(current)) {
             return;
         }
-        persistLeaderboards(updatedLeaderboards);
-        leaderboards.clear();
-        leaderboards.putAll(updatedLeaderboards);
+        persistLeaderboards(updatedLeaderboards, realm);
+        leaderboards.put(realm, updatedLeaderboards);
     }
 
-    private void persistLeaderboards(Map<LeaderboardKey, LeaderboardMetadata> updatedLeaderboards) {
+    private void persistLeaderboards(Map<LeaderboardKey, LeaderboardMetadata> updatedLeaderboards, Realm realm) {
         try {
-            AtomicFileWriter.replace(storageDirectory().resolve(LEADERBOARDS_FILE),
+            ensureDirectoryExists(storageDirectory().resolve("realms"));
+            AtomicFileWriter.replace(leaderboardFile(realm),
                     mapper.writeValueAsBytes(new ArrayList<>(updatedLeaderboards.values())));
         } catch (IOException | RuntimeException exception) {
             throw new IllegalStateException("Unable to save leaderboard metadata", exception);
@@ -243,6 +273,15 @@ public class ScoreFileRepository implements ScoreRepository {
         return Path.of(properties.storagePath());
     }
 
+    private Path leaderboardFile(Realm realm) {
+        return storageDirectory().resolve("realms").resolve(realm.getFileName() + JSON);
+    }
+
+    private static EventKey eventKey(ScoreEvent event) {
+        return new EventKey(event.leaderboardId(), event.songHash().toUpperCase(Locale.ROOT),
+                event.timeSet().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+    }
+
     private Object lockFor(String playerId) {
         return playerLocks[Math.floorMod(playerId.hashCode(), playerLocks.length)];
     }
@@ -262,5 +301,8 @@ public class ScoreFileRepository implements ScoreRepository {
     }
 
     private record LeaderboardKey(long leaderboardId, String songHash) {
+    }
+
+    private record EventKey(long leaderboardId, String songHash, LocalDateTime timeSet) {
     }
 }

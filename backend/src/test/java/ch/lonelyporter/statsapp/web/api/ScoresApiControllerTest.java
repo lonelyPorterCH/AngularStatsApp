@@ -1,5 +1,6 @@
 package ch.lonelyporter.statsapp.web.api;
 
+import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.SongDifficulty;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
@@ -19,7 +20,7 @@ class ScoresApiControllerTest {
     @Test
     void unplayedEndpointReturnsPlaylistMetadata() throws Exception {
         ScoreService scores = mock(ScoreService.class);
-        when(scores.getUnplayedScoresBetweenStars(7, 7.5, "123")).thenReturn(List.of(
+        when(scores.getUnplayedScoresBetweenStars(7, 7.5, "123", Realm.DEFAULT)).thenReturn(List.of(
                 new LeaderboardMetadata(7, "hash", "Song", "Mapper", 7.4,
                         new SongDifficulty("Standard", SongDifficulty.Level.EXPERT))));
         var mvc = MockMvcBuilders.standaloneSetup(new ScoresApiController(scores, mock(PlayerService.class))).build();
@@ -33,7 +34,7 @@ class ScoresApiControllerTest {
     @Test
     void topScoresResponseDisablesCachingAndExposesOnlyLivePlayIdentity() throws Exception {
         ScoreService scores = mock(ScoreService.class);
-        when(scores.getTopScores("123")).thenReturn(List.of(
+        when(scores.getTopScores("123", Realm.DEFAULT)).thenReturn(List.of(
                 new TopScore(7, "hash", LocalDateTime.of(2026, 1, 1, 12, 0))));
         var mvc = MockMvcBuilders.standaloneSetup(new ScoresApiController(scores, mock(PlayerService.class))).build();
 
@@ -44,6 +45,6 @@ class ScoresApiControllerTest {
                 .andExpect(jsonPath("$[0].timeSet").value("2026-01-01T12:00:00"))
                 .andExpect(jsonPath("$[0].accuracy").doesNotExist())
                 .andExpect(jsonPath("$[0].pp").doesNotExist());
-        verify(scores).getTopScores("123");
+        verify(scores).getTopScores("123", Realm.DEFAULT);
     }
 }

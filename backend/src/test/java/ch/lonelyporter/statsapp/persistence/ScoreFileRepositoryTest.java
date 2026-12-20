@@ -1,6 +1,7 @@
 package ch.lonelyporter.statsapp.persistence;
 
 import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreEvent;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresProperties;
@@ -13,6 +14,7 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -42,7 +44,7 @@ class ScoreFileRepositoryTest {
                         long id = (long) threadId * scoresPerThread + scoreIndex;
                         scores.add(score(id));
                     }
-                    repository.addScores(scores, "player-1");
+                    repository.addScores(Map.of(Realm.DEFAULT, scores), "player-1");
                     return null;
                 }));
             }
@@ -52,11 +54,11 @@ class ScoreFileRepositoryTest {
             }
         }
 
-        assertThat(repository.loadScores("player-1")).hasSize(threadCount * scoresPerThread);
+        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).hasSize(threadCount * scoresPerThread);
 
         ScoreFileRepository reloadedRepository = createRepository();
         reloadedRepository.readScores();
-        assertThat(reloadedRepository.loadScores("player-1")).hasSize(threadCount * scoresPerThread);
+        assertThat(reloadedRepository.loadScores("player-1", Realm.DEFAULT)).hasSize(threadCount * scoresPerThread);
     }
 
     @Test
@@ -65,12 +67,13 @@ class ScoreFileRepositoryTest {
         Files.writeString(scoreDirectory.resolve("existing"), "keep");
         ScoreFileRepository repository = createRepository();
         List<ScoreRecord> scores = List.of(score(1));
+        Map<Realm, List<ScoreRecord>> realms = Map.of(Realm.DEFAULT, scores);
 
-        assertThatThrownBy(() -> repository.addScores(scores, "player-1"))
+        assertThatThrownBy(() -> repository.addScores(realms, "player-1"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Unable to save scores");
 
-        assertThat(repository.loadScores("player-1")).isEmpty();
+        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).isEmpty();
         assertThat(Files.readString(scoreDirectory.resolve("existing"))).isEqualTo("keep");
     }
 

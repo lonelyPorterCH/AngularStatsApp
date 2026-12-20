@@ -1,5 +1,6 @@
 package ch.lonelyporter.statsapp.integration.scoresaber;
 
+import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.SongDifficulty;
@@ -22,6 +23,75 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class ScoresaberApiAdapterTest {
     @Test
+    void missingLeaderboardsAreCheckedInTheRequestedRealm() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ScoresaberApiAdapter adapter = createAdapter(builder);
+        String base = """
+                {"id":7,"maxScore":1000,"map":{"hash":"HASH","songName":"Song","levelAuthorName":"Mapper"},
+                 "difficulty":{"difficulty":5,"gameMode":"SoloStandard"},
+                 "realm":{"realmId":%d,"realmName":"test","leaderboardStatus":"%s","stars":7.5}}
+                """;
+        String url = "https://scoresaber.test/api/v2/leaderboards/7?realmId=2";
+        server.expect(requestTo(url)).andRespond(withSuccess(base.formatted(2, "RANKED"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(base.formatted(2, "UNRANKED"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(base.formatted(1, "RANKED"), MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.findRankedLeaderboard(7, Realm.PPV3)).hasValueSatisfying(
+                metadata -> assertThat(metadata.stars()).isEqualTo(7.5));
+        assertThat(adapter.findRankedLeaderboard(7, Realm.PPV3)).isEmpty();
+        assertThat(adapter.findRankedLeaderboard(7, Realm.PPV3)).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void missingLeaderboardCheckRejectsIncompleteStatusData() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ScoresaberApiAdapter adapter = createAdapter(builder);
+        server.expect(requestTo("https://scoresaber.test/api/v2/leaderboards/7?realmId=1"))
+                .andRespond(withSuccess("""
+                        {"id":7,"maxScore":1000,"map":{"hash":"HASH","songName":"Song","levelAuthorName":"Mapper"},
+                         "difficulty":{"difficulty":5,"gameMode":"SoloStandard"},
+                         "realm":{"leaderboardStatus":"UNRANKED","stars":7.5}}
+                        """, MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> adapter.findRankedLeaderboard(7, Realm.DEFAULT))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("incomplete or mismatched");
+        server.verify();
+    }
+
+    @Test
+    void missingLeaderboardCheckRejectsUnexpectedRealm() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ScoresaberApiAdapter adapter = createAdapter(builder);
+        server.expect(requestTo("https://scoresaber.test/api/v2/leaderboards/7?realmId=1"))
+                .andRespond(withSuccess("""
+                        {"id":7,"maxScore":1000,"map":{"hash":"HASH","songName":"Song","levelAuthorName":"Mapper"},
+                         "difficulty":{"difficulty":5,"gameMode":"SoloStandard"},
+                         "realm":{"realmId":2,"leaderboardStatus":"RANKED","stars":7.5}}
+                        """, MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> adapter.findRankedLeaderboard(7, Realm.DEFAULT))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("unexpected realm");
+        server.verify();
+    }
+
+    @Test
+    void requestsPpv3ForRecentAndTopScores() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ScoresaberApiAdapter adapter = createAdapter(builder);
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/123/scores?page=1&limit=100&sort=recent&realmId=2"))
+                .andRespond(withSuccess("{\"data\":[],\"metadata\":{\"page\":1,\"itemsPerPage\":100,\"totalItems\":0,\"totalPages\":0}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/123/scores?page=1&limit=10&sort=top&realmId=2"))
+                .andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.loadScores("123", Realm.PPV3)).isEmpty();
+        assertThat(adapter.loadTopScores("123", Realm.PPV3)).isEmpty();
+        server.verify();
+    }
+
+    @Test
     void configuredClientUsesScoresaberEndpoints() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
@@ -29,7 +99,7 @@ class ScoresaberApiAdapterTest {
                 .andRespond(withSuccess("""
                         {"id":"123","name":"Player","country":"CH","stats":{"rank":42}}
                         """, MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://scoresaber.com/api/v2/players/123/scores?page=1&limit=10&sort=top"))
+        server.expect(requestTo("https://scoresaber.com/api/v2/players/123/scores?page=1&limit=10&sort=top&realmId=1"))
                 .andRespond(withSuccess(pageOne(), MediaType.APPLICATION_JSON));
 
         new ApplicationContextRunner()
@@ -40,7 +110,7 @@ class ScoresaberApiAdapterTest {
                     ScoresaberApiAdapter adapter = context.getBean(ScoresaberApiAdapter.class);
                     assertThat(adapter.getPlayerDetails("123")).hasValueSatisfying(
                             player -> assertThat(player.name()).isEqualTo("Player"));
-                    assertThat(adapter.loadTopScores("123")).hasSize(1);
+                    assertThat(adapter.loadTopScores("123", Realm.DEFAULT)).hasSize(1);
                 });
         server.verify();
     }
@@ -50,7 +120,7 @@ class ScoresaberApiAdapterTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         ScoresaberApiAdapter adapter = createAdapter(builder);
-        String base = "https://scoresaber.test/api/v2/maps?page=%d&limit=14&sortDirection=desc&minStars=7.0&maxStars=7.5";
+        String base = "https://scoresaber.test/api/v2/maps?page=%d&limit=14&sortDirection=desc&minStars=7.0&maxStars=7.5&realmId=1";
         server.expect(requestTo(base.formatted(1))).andRespond(withSuccess("""
                 {"data":[{"id":1719815,"hash":"HASH","songName":"Song","levelAuthorName":"Mapper","leaderboards":[
                   {"id":1,"difficulty":7,"gameMode":"SoloStandard","rawDifficulty":"_Expert_SoloStandard","realm":{"realmId":1,"leaderboardStatus":"RANKED","stars":7.0}},
@@ -64,7 +134,7 @@ class ScoresaberApiAdapterTest {
                 ]}],"metadata":{"page":2,"itemsPerPage":14,"totalItems":2,"totalPages":2}}
                 """, MediaType.APPLICATION_JSON));
 
-        var result = adapter.getMaps(7, 7.5);
+        var result = adapter.getMaps(7, 7.5, Realm.DEFAULT);
         assertThat(result).extracting(LeaderboardMetadata::leaderboardId).containsExactly(1L, 4L);
         assertThat(result.get(1).difficulty())
                 .isEqualTo(new SongDifficulty("OneSaber", SongDifficulty.Level.EXPERT_PLUS));
@@ -76,9 +146,9 @@ class ScoresaberApiAdapterTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         ScoresaberApiAdapter adapter = createAdapter(builder);
-        server.expect(requestTo("https://scoresaber.test/api/v2/maps?page=1&limit=14&sortDirection=desc&minStars=7.0&maxStars=7.5"))
+        server.expect(requestTo("https://scoresaber.test/api/v2/maps?page=1&limit=14&sortDirection=desc&minStars=7.0&maxStars=7.5&realmId=1"))
                 .andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
-        assertThatThrownBy(() -> adapter.getMaps(7, 7.5)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> adapter.getMaps(7, 7.5, Realm.DEFAULT)).isInstanceOf(IllegalStateException.class);
         server.verify();
     }
 
@@ -90,13 +160,13 @@ class ScoresaberApiAdapterTest {
         String withoutAccuracy = pageOne().replace("\"accuracy\": 0.90,", "")
                 .replace("\"maxScore\": 1000", "\"maxScore\": 0");
         for (String page : new String[]{pageOne(), withoutAccuracy.replace("2022-01-19", "2022-01-20")}) {
-            server.expect(requestTo("https://scoresaber.test/api/v2/players/123/scores?page=1&limit=10&sort=top"))
+            server.expect(requestTo("https://scoresaber.test/api/v2/players/123/scores?page=1&limit=10&sort=top&realmId=1"))
                     .andExpect(header("Cache-Control", "no-cache, no-store"))
                     .andRespond(withSuccess(page, MediaType.APPLICATION_JSON));
         }
 
-        var first = adapter.loadTopScores("123");
-        var second = adapter.loadTopScores("123");
+        var first = adapter.loadTopScores("123", Realm.DEFAULT);
+        var second = adapter.loadTopScores("123", Realm.DEFAULT);
 
         assertThat(first).hasSize(1);
         assertThat(first.getFirst().leaderboardId()).isEqualTo(1475);
@@ -110,14 +180,14 @@ class ScoresaberApiAdapterTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         ScoresaberApiAdapter adapter = createAdapter(builder);
-        String url = "https://scoresaber.test/api/v2/players/123/scores?page=1&limit=10&sort=top";
+        String url = "https://scoresaber.test/api/v2/players/123/scores?page=1&limit=10&sort=top&realmId=1";
         server.expect(requestTo(url)).andRespond(withServerError());
         server.expect(requestTo(url)).andRespond(withSuccess("{\"data\":null}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(url)).andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> adapter.loadTopScores("123")).isInstanceOf(org.springframework.web.client.RestClientException.class);
-        assertThatThrownBy(() -> adapter.loadTopScores("123")).isInstanceOf(IllegalStateException.class);
-        assertThat(adapter.loadTopScores("123")).isEmpty();
+        assertThatThrownBy(() -> adapter.loadTopScores("123", Realm.DEFAULT)).isInstanceOf(org.springframework.web.client.RestClientException.class);
+        assertThatThrownBy(() -> adapter.loadTopScores("123", Realm.DEFAULT)).isInstanceOf(IllegalStateException.class);
+        assertThat(adapter.loadTopScores("123", Realm.DEFAULT)).isEmpty();
         server.verify();
     }
 
@@ -126,10 +196,10 @@ class ScoresaberApiAdapterTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         ScoresaberApiAdapter adapter = createAdapter(builder);
-        server.expect(requestTo("https://scoresaber.test/api/v2/players/123/scores?page=1&limit=100&sort=recent"))
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/123/scores?page=1&limit=100&sort=recent&realmId=1"))
                 .andRespond(withSuccess(pageOne().replace("0.90", "1e309"), MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> adapter.loadScores("123"))
+        assertThatThrownBy(() -> adapter.loadScores("123", Realm.DEFAULT))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("non-finite");
         server.verify();
@@ -140,7 +210,7 @@ class ScoresaberApiAdapterTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         ScoresaberApiAdapter adapter = createAdapter(builder);
-        String url = "https://scoresaber.test/api/v2/players/123/scores?page=1&limit=10&sort=top";
+        String url = "https://scoresaber.test/api/v2/players/123/scores?page=1&limit=10&sort=top&realmId=1";
         String validScore = """
                 {"id":10,"accuracy":0.9,"modifiedScore":900,"createdAt":"2022-01-19T19:09:08Z","mods":[]}
                 """.trim();
@@ -167,7 +237,7 @@ class ScoresaberApiAdapterTest {
                     .andRespond(withSuccess("{\"data\":[" + invalidEntry + "]}", MediaType.APPLICATION_JSON));
         }
         for (String invalidEntry : invalidEntries) {
-            assertThatThrownBy(() -> adapter.loadTopScores("123"))
+            assertThatThrownBy(() -> adapter.loadTopScores("123", Realm.DEFAULT))
                     .as("invalid entry: %s", invalidEntry)
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("incomplete top-score data");
@@ -181,12 +251,12 @@ class ScoresaberApiAdapterTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         ScoresaberApiAdapter adapter = createAdapter(builder);
-        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent"))
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent&realmId=1"))
                 .andRespond(withSuccess(pageOne(), MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=2&limit=100&sort=recent"))
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=2&limit=100&sort=recent&realmId=1"))
                 .andRespond(withSuccess(pageTwo(), MediaType.APPLICATION_JSON));
 
-        List<ScoreRecord> result = adapter.loadScores("player-1");
+        List<ScoreRecord> result = adapter.loadScores("player-1", Realm.DEFAULT);
 
         server.verify();
         assertThat(result).hasSize(2);
@@ -202,12 +272,12 @@ class ScoresaberApiAdapterTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         ScoresaberApiAdapter adapter = createAdapter(builder);
-        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent"))
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent&realmId=1"))
                 .andRespond(withSuccess(pageOne(), MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=2&limit=100&sort=recent"))
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=2&limit=100&sort=recent&realmId=1"))
                 .andRespond(withSuccess(pageTwo(), MediaType.APPLICATION_JSON));
 
-        List<ScoreRecord> scores = adapter.loadScores("player-1", LocalDateTime.of(2022, 1, 18, 0, 0));
+        List<ScoreRecord> scores = adapter.loadScores("player-1", LocalDateTime.of(2022, 1, 18, 0, 0), Realm.DEFAULT);
 
         assertThat(scores).extracting(score -> score.leaderboard().leaderboardId()).containsExactly(1475L, 1475L);
         server.verify();
@@ -220,13 +290,13 @@ class ScoresaberApiAdapterTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         ScoresaberApiAdapter adapter = createAdapter(builder);
-        String url = "https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent";
+        String url = "https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent&realmId=1";
         server.expect(requestTo(url)).andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(url)).andRespond(withSuccess("{\"data\":[]}", MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> adapter.loadScores("player-1"))
+        assertThatThrownBy(() -> adapter.loadScores("player-1", Realm.DEFAULT))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("pagination metadata");
-        assertThatThrownBy(() -> adapter.loadScores("player-1", startDate))
+        assertThatThrownBy(() -> adapter.loadScores("player-1", startDate, Realm.DEFAULT))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("pagination metadata");
         server.verify();
     }
@@ -236,10 +306,10 @@ class ScoresaberApiAdapterTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         ScoresaberApiAdapter adapter = createAdapter(builder);
-        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent"))
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent&realmId=1"))
                 .andRespond(withSuccess(pageOne(), MediaType.APPLICATION_JSON));
 
-        assertThat(adapter.loadScores("player-1", LocalDateTime.of(2022, 1, 19, 19, 9, 8))).isEmpty();
+        assertThat(adapter.loadScores("player-1", LocalDateTime.of(2022, 1, 19, 19, 9, 8), Realm.DEFAULT)).isEmpty();
         server.verify();
     }
 

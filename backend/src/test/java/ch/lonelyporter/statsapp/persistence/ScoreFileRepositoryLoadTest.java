@@ -31,7 +31,7 @@ class ScoreFileRepositoryLoadTest {
 
     @Test
     void readScoresFailsAndPreservesUnreadableLeaderboardFile() throws Exception {
-        Path leaderboardFile = tempDir.resolve("leaderboards.json");
+        Path leaderboardFile = Files.createDirectories(tempDir.resolve("realms")).resolve("Default.json");
         String invalidJson = "{ invalid json";
         Files.writeString(leaderboardFile, invalidJson);
         ScoreFileRepository repository = new ScoreFileRepository(new ObjectMapper(),
@@ -42,5 +42,15 @@ class ScoreFileRepositoryLoadTest {
                 .hasMessageContaining("Unable to read leaderboard metadata from file");
 
         assertThat(Files.readString(leaderboardFile)).isEqualTo(invalidJson);
+    }
+
+    @Test
+    void legacyLeaderboardFileMustBeMovedExplicitly() throws Exception {
+        Files.writeString(tempDir.resolve("leaderboards.json"), "[]");
+        ScoreFileRepository repository = new ScoreFileRepository(new ObjectMapper(), new ScoresProperties(tempDir.toString()));
+        assertThatThrownBy(repository::readScores)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Move leaderboards.json");
+        assertThat(Files.exists(tempDir.resolve("leaderboards.json"))).isTrue();
     }
 }
