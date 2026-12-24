@@ -46,9 +46,6 @@ public class PlayerService {
     }
 
     public Player addPlayer(String playerId) {
-        if (playerId == null || !playerId.matches("\\d{1,20}")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A numeric ScoreSaber player ID is required");
-        }
         if (scoreRepository.getAllPlayerIds().contains(playerId)) {
             return getPlayer(playerId);
         }

@@ -62,12 +62,8 @@ class ScoreServiceTest {
     }
 
     @Test
-    void unplayedRejectsInvalidRangesAndUntrackedPlayers() {
+    void unplayedRejectsUntrackedPlayers() {
         var service = new ScoreService(scoreRepository, apiAdapter);
-        assertThatThrownBy(() -> service.getUnplayedScoresBetweenStars(Double.NaN, 7, "123", Realm.DEFAULT))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> service.getUnplayedScoresBetweenStars(8, 7, "123", Realm.DEFAULT))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("400");
         assertThatThrownBy(() -> service.getUnplayedScoresBetweenStars(7, 8, "123", Realm.DEFAULT))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("404");
         verifyNoInteractions(apiAdapter);
@@ -85,12 +81,8 @@ class ScoreServiceTest {
     }
 
     @Test
-    void topScoresValidatePlayerIdAndReportUpstreamErrors() {
+    void topScoresReportUpstreamErrors() {
         ScoreService service = new ScoreService(scoreRepository, apiAdapter);
-        assertThatThrownBy(() -> service.getTopScores("../invalid", Realm.DEFAULT))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
-                .hasMessageContaining("400");
-        verifyNoInteractions(apiAdapter);
         when(apiAdapter.loadTopScores("123", Realm.DEFAULT)).thenThrow(new org.springframework.web.client.RestClientException("Unavailable"));
         assertThatThrownBy(() -> service.getTopScores("123", Realm.DEFAULT))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)

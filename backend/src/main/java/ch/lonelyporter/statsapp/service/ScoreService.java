@@ -24,14 +24,17 @@ public class ScoreService {
         this.apiAdapter = apiAdapter;
     }
 
+    /**
+     * Returns all scores for the specified player in the given realm.
+     */
     public List<Score> getScores(String playerId, Realm realm) {
         return scoreRepository.loadScores(playerId, realm);
     }
 
+    /**
+     * Returns the top scores for the specified player in the given realm.
+     */
     public List<TopScore> getTopScores(String playerId, Realm realm) {
-        if (playerId == null || !playerId.matches("\\d{1,20}")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A numeric ScoreSaber player ID is required");
-        }
         try {
             return apiAdapter.loadTopScores(playerId, realm);
         } catch (RestClientException exception) {
@@ -39,6 +42,10 @@ public class ScoreService {
         }
     }
 
+    /**
+     * Returns the scores of the two specified players in the given realm.
+     * The key for each player's scores in the returned map is their player ID.
+     */
     public Map<String, List<Score>> compare(String playerOneId, String playerTwoId, Realm realm) {
         Map<String, List<Score>> scores = new HashMap<>();
         scores.put(playerOneId, getScores(playerOneId, realm));
@@ -133,11 +140,6 @@ public class ScoreService {
     }
 
     public List<LeaderboardMetadata> getUnplayedScoresBetweenStars(double minStars, double maxStars, String playerId, Realm realm) {
-        if (playerId == null || !playerId.matches("\\d{1,20}")
-                || !Double.isFinite(minStars) || !Double.isFinite(maxStars)
-                || minStars < 0 || maxStars < minStars) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid player ID or star range");
-        }
         if (!scoreRepository.getAllPlayerIds().contains(playerId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Player is not tracked");
         }

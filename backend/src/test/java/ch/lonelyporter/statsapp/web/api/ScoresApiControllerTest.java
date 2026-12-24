@@ -14,6 +14,7 @@ import java.util.List;
 
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class ScoresApiControllerTest {
@@ -46,5 +47,32 @@ class ScoresApiControllerTest {
                 .andExpect(jsonPath("$[0].accuracy").doesNotExist())
                 .andExpect(jsonPath("$[0].pp").doesNotExist());
         verify(scores).getTopScores("123", Realm.DEFAULT);
+    }
+
+    @Test
+    void rejectsInvalidPlayerIdsBeforeCallingServices() throws Exception {
+        ScoreService scores = mock(ScoreService.class);
+        PlayerService players = mock(PlayerService.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new ScoresApiController(scores, players)).build();
+
+        mvc.perform(get("/api/scores/players/not-a-number/scores/top"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/scores/players/123456789012345678901"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(scores, players);
+    }
+
+    @Test
+    void rejectsInvalidStarRangesBeforeCallingService() throws Exception {
+        ScoreService scores = mock(ScoreService.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new ScoresApiController(scores, mock(PlayerService.class))).build();
+
+        mvc.perform(get("/api/scores/players/123/scores/unplayed")
+                        .param("minStars", "8")
+                        .param("maxStars", "7"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(scores);
     }
 }

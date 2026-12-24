@@ -80,15 +80,6 @@ class PlayerServiceTest {
     }
 
     @Test
-    void addPlayerRejectsInvalidIdsBeforeAccessingStorageOrScoresaber() {
-        for (String invalidId : List.of("", "abc", "../players", "123/456", "123456789012345678901")) {
-            var exception = assertThrows(ResponseStatusException.class, () -> service.addPlayer(invalidId));
-            assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        }
-        verifyNoInteractions(apiAdapter, playerRepository, scoreRepository);
-    }
-
-    @Test
     void addPlayerDoesNotSaveUnknownPlayers() {
         when(apiAdapter.getPlayerDetails(PLAYER_ID)).thenReturn(Optional.empty());
 
