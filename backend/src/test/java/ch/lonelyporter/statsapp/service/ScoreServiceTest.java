@@ -139,71 +139,136 @@ class ScoreServiceTest {
     }
 
     @Test
-    void fullUpdateRefreshesSavedLeaderboardsThenAddsNewScores() {
+    void fullUpdateUsesHistoryAndOnlyLooksUpMissingLeaderboards() {
         Player player = new Player("player-1", "First", "CH", 1);
-        LocalDateTime latest = LocalDateTime.of(2026, 11, 5, 12, 0);
+        LocalDateTime date = LocalDateTime.of(2026, 11, 5, 12, 0);
         LeaderboardMetadata oldDefault = new LeaderboardMetadata(1, "hash", "song", "author", 5, null);
         LeaderboardMetadata newDefault = new LeaderboardMetadata(1, "hash", "song", "author", 7, null);
         LeaderboardMetadata unranked = new LeaderboardMetadata(2, "other", "song", "author", 4, null);
+        LeaderboardMetadata missing = new LeaderboardMetadata(3, "missing", "song", "author", 4, null);
+        LeaderboardMetadata currentMissing = new LeaderboardMetadata(3, "missing", "song", "author", 6, null);
         LeaderboardMetadata ppv3 = new LeaderboardMetadata(1, "hash", "song", "author", 8, null);
-        ScoreEvent event = new ScoreEvent(1, latest.plusDays(1), 1, 90, "hash", false);
-        ScoreRecord score = new ScoreRecord(event, newDefault);
-        when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(oldDefault, unranked));
+        LeaderboardMetadata currentPpv3 = new LeaderboardMetadata(1, "hash", "song", "author", 9, null);
+        ScoreEvent oldEvent = new ScoreEvent(1, date, 1, 90, "hash", false);
+        ScoreEvent newEvent = new ScoreEvent(1, date.plusDays(1), 2, 91, "hash", false);
+        ScoreEvent mirrorEvent = new ScoreEvent(1, date.plusDays(2), 3, 92, "hash", false);
+        when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(oldDefault, unranked, missing));
         when(leaderboardRepository.getAllLeaderboardMetadata(Realm.PPV3)).thenReturn(List.of(ppv3));
-        when(apiAdapter.findRankedLeaderboard(1, Realm.DEFAULT)).thenReturn(Optional.of(newDefault));
         when(apiAdapter.findRankedLeaderboard(2, Realm.DEFAULT)).thenReturn(Optional.empty());
-        when(apiAdapter.findRankedLeaderboard(1, Realm.PPV3)).thenReturn(Optional.of(ppv3));
-        when(scoreRepository.mostRecentScoreDate(player.id())).thenReturn(Optional.of(latest));
-        when(apiAdapter.loadScores(player.id(), latest, Realm.DEFAULT)).thenReturn(List.of(score));
-        when(scoreRepository.addScores(List.of(event), player.id())).thenReturn(1);
+        when(apiAdapter.findRankedLeaderboard(3, Realm.DEFAULT)).thenReturn(Optional.of(currentMissing));
+        when(apiAdapter.loadScores(player.id(), Realm.DEFAULT))
+                .thenReturn(List.of(new ScoreRecord(oldEvent, newDefault), new ScoreRecord(newEvent, newDefault)));
+        when(apiAdapter.loadScores(player.id(), Realm.PPV3)).thenReturn(List.of(new ScoreRecord(mirrorEvent, currentPpv3)));
+        when(scoreRepository.addScores(List.of(oldEvent, newEvent), player.id())).thenReturn(1);
 
         ScoreUpdateSummary summary = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
                 .updateAllScores(List.of(player));
 
         assertThat(summary.players()).containsExactly(new PlayerScoreUpdate(player.id(), player.name(), 1));
-        assertThat(summary.leaderboardsChanged()).isEqualTo(1);
-        assertThat(summary.leaderboardsChecked()).isEqualTo(2);
+        assertThat(summary.leaderboardsChanged()).isEqualTo(3);
+        assertThat(summary.leaderboardsChecked()).isEqualTo(3);
         assertThat(summary.leaderboardsSkipped()).isEqualTo(1);
         assertThat(summary.leaderboardStarsRefreshed()).isTrue();
         var order = inOrder(leaderboardRepository, scoreRepository);
         order.verify(leaderboardRepository).getAllLeaderboardMetadata(Realm.DEFAULT);
-        order.verify(leaderboardRepository).updateLeaderboard(List.of(newDefault), Realm.DEFAULT);
         order.verify(leaderboardRepository).getAllLeaderboardMetadata(Realm.PPV3);
-        order.verify(leaderboardRepository).updateLeaderboard(List.of(ppv3), Realm.PPV3);
-        order.verify(scoreRepository).mostRecentScoreDate(player.id());
-        order.verify(leaderboardRepository).updateLeaderboard(List.of(newDefault), Realm.DEFAULT);
-        order.verify(leaderboardRepository).updateLeaderboard(List.of(), Realm.PPV3);
-        order.verify(scoreRepository).addScores(List.of(event), player.id());
+        order.verify(scoreRepository).addScores(List.of(oldEvent, newEvent), player.id());
+        order.verify(leaderboardRepository).updateLeaderboard(List.of(newDefault, currentMissing), Realm.DEFAULT);
+        order.verify(leaderboardRepository).updateLeaderboard(List.of(currentPpv3), Realm.PPV3);
+        verify(apiAdapter, never()).findRankedLeaderboard(1, Realm.DEFAULT);
+        verify(apiAdapter, never()).findRankedLeaderboard(1, Realm.PPV3);
+        verify(scoreRepository, never()).mostRecentScoreDate(anyString());
         verify(leaderboardRepository, never()).refreshScoreLeaderboards(anyList(), any());
     }
 
     @Test
-    void fullUpdateRejectsMismatchedLeaderboardWithoutSavingScores() {
+    void fullUpdateCountsSharedLeaderboardsOnceAcrossPlayerHistories() {
+        Player first = new Player("player-1", "First", "CH", 1);
+        Player second = new Player("player-2", "Second", "CH", 2);
+        LeaderboardMetadata saved = new LeaderboardMetadata(1, "hash", "song", "author", 5, null);
+        LeaderboardMetadata current = new LeaderboardMetadata(1, "hash", "song", "author", 7, null);
+        ScoreEvent event = new ScoreEvent(1, LocalDateTime.of(2026, 1, 1, 0, 0), 1, 90, "hash", false);
+        ScoreRecord record = new ScoreRecord(event, current);
+        when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(saved));
+        when(apiAdapter.loadScores(first.id(), Realm.DEFAULT)).thenReturn(List.of(record));
+        when(apiAdapter.loadScores(second.id(), Realm.DEFAULT)).thenReturn(List.of(record));
+
+        var summary = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
+                .updateAllScores(List.of(second, first));
+
+        assertThat(summary.leaderboardsChecked()).isEqualTo(1);
+        assertThat(summary.leaderboardsChanged()).isEqualTo(1);
+        verify(leaderboardRepository).updateLeaderboard(List.of(current), Realm.DEFAULT);
+        verify(apiAdapter, never()).findRankedLeaderboard(1, Realm.DEFAULT);
+        verify(scoreRepository).addScores(List.of(event), first.id());
+        verify(scoreRepository).addScores(List.of(event), second.id());
+    }
+
+    @Test
+    void fullUpdateRejectsMismatchedLeaderboardAfterSavingScores() {
+        Player player = new Player("player-1", "First", "CH", 1);
         LeaderboardMetadata saved = new LeaderboardMetadata(1, "hash", "song", "author", 5, null);
         LeaderboardMetadata mismatch = new LeaderboardMetadata(1, "other", "song", "author", 7, null);
         when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(saved));
         when(apiAdapter.findRankedLeaderboard(1, Realm.DEFAULT)).thenReturn(Optional.of(mismatch));
 
         assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
-                .updateAllScores(List.of(new Player("player-1", "First", "CH", 1))))
+                .updateAllScores(List.of(player)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("mismatched metadata");
         verify(leaderboardRepository, never()).updateLeaderboard(anyList(), any());
-        verify(scoreRepository, never()).addScores(anyList(), anyString());
+        verify(scoreRepository).addScores(List.of(), player.id());
     }
 
     @Test
     void fullUpdatePropagatesLeaderboardLookupFailures() {
+        Player player = new Player("player-1", "First", "CH", 1);
         LeaderboardMetadata saved = new LeaderboardMetadata(1, "hash", "song", "author", 5, null);
         when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(saved));
         when(apiAdapter.findRankedLeaderboard(1, Realm.DEFAULT))
                 .thenThrow(new org.springframework.web.client.RestClientException("Unavailable"));
 
         assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
-                .updateAllScores(List.of(new Player("player-1", "First", "CH", 1))))
+                .updateAllScores(List.of(player)))
                 .isInstanceOf(org.springframework.web.client.RestClientException.class);
         verify(leaderboardRepository, never()).updateLeaderboard(anyList(), any());
-        verify(scoreRepository, never()).addScores(anyList(), anyString());
+        verify(scoreRepository).addScores(List.of(), player.id());
+    }
+
+    @Test
+    void fullUpdateReportsLeaderboardWriteFailureAfterSavingScores() {
+        Player player = new Player("player-1", "First", "CH", 1);
+        doNothing().when(leaderboardRepository).updateLeaderboard(anyList(), eq(Realm.DEFAULT));
+        doThrow(new IllegalStateException("Leaderboard write failed"))
+                .when(leaderboardRepository).updateLeaderboard(anyList(), eq(Realm.PPV3));
+
+        assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
+                .updateAllScores(List.of(player)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Leaderboard write failed");
+        var order = inOrder(scoreRepository, leaderboardRepository);
+        order.verify(scoreRepository).addScores(List.of(), player.id());
+        order.verify(leaderboardRepository).updateLeaderboard(List.of(), Realm.DEFAULT);
+        order.verify(leaderboardRepository).updateLeaderboard(List.of(), Realm.PPV3);
+    }
+
+    @Test
+    void fullUpdateSavesEachPlayerBeforeLoadingTheNextHistory() {
+        Player first = new Player("player-1", "First", "CH", 1);
+        Player second = new Player("player-2", "Second", "CH", 2);
+        when(apiAdapter.loadScores(first.id(), Realm.DEFAULT)).thenReturn(List.of());
+        when(apiAdapter.loadScores(second.id(), Realm.DEFAULT))
+                .thenThrow(new org.springframework.web.client.RestClientException("Unavailable"));
+
+        assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
+                .updateAllScores(List.of(second, first)))
+                .isInstanceOf(org.springframework.web.client.RestClientException.class);
+        var order = inOrder(apiAdapter, scoreRepository);
+        order.verify(apiAdapter).loadScores(first.id(), Realm.DEFAULT);
+        order.verify(apiAdapter).loadScores(first.id(), Realm.PPV3);
+        order.verify(scoreRepository).addScores(List.of(), first.id());
+        order.verify(apiAdapter).loadScores(second.id(), Realm.DEFAULT);
+        verify(leaderboardRepository, never()).updateLeaderboard(anyList(), any());
     }
 
     @Test

@@ -274,7 +274,7 @@ class ScoreFileRepositoryFormatTest {
     }
 
     @Test
-    void newFullUpdatePersistsRefreshedLeaderboardsAndNewScores() {
+    void newFullUpdatePersistsHistoryMetadataAndBackfillsMissingScores() {
         ScoreFileRepository repository = createRepository();
         ScoreRecord oldDefault = scoreRecord(1, FIRST_DATE, 80, 5);
         ScoreRecord oldPpv3 = scoreRecord(1, FIRST_DATE, 80, 6);
@@ -283,25 +283,26 @@ class ScoreFileRepositoryFormatTest {
         ScoresaberApiAdapter api = mock(ScoresaberApiAdapter.class);
         ScoreRecord newDefault = scoreRecord(2, FIRST_DATE.plusDays(1), 90, 8);
         ScoreRecord newPpv3 = scoreRecord(2, FIRST_DATE.plusDays(1), 90, 9);
-        when(api.findRankedLeaderboard(1, Realm.DEFAULT))
-                .thenReturn(Optional.of(scoreRecord(1, FIRST_DATE, 80, 7).leaderboard()));
-        when(api.findRankedLeaderboard(1, Realm.PPV3))
-                .thenReturn(Optional.of(scoreRecord(1, FIRST_DATE, 80, 8).leaderboard()));
-        when(api.loadScores("player-1", FIRST_DATE, Realm.DEFAULT)).thenReturn(List.of(newDefault));
-        when(api.loadScores("player-1", FIRST_DATE, Realm.PPV3)).thenReturn(List.of(newPpv3));
+        ScoreRecord older = scoreRecord(1, FIRST_DATE.minusDays(1), 75, 7);
+        when(api.loadScores("player-1", Realm.DEFAULT))
+                .thenReturn(List.of(older, scoreRecord(1, FIRST_DATE, 89, 7), newDefault));
+        when(api.loadScores("player-1", Realm.PPV3))
+                .thenReturn(List.of(scoreRecord(1, FIRST_DATE, 89, 8), newPpv3));
 
         var summary = new ScoreService(repository, api, leaderboards)
                 .updateAllScores(List.of(new Player("player-1", "Player", "CH", 1)));
 
         assertThat(summary.leaderboardsChanged()).isEqualTo(2);
         assertThat(summary.leaderboardsChecked()).isEqualTo(2);
-        assertThat(summary.players().getFirst().scoresAdded()).isEqualTo(1);
-        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(Score::stars).containsExactly(7.0, 8.0);
-        assertThat(repository.loadScores("player-1", Realm.PPV3)).extracting(Score::stars).containsExactly(8.0, 9.0);
+        assertThat(summary.players().getFirst().scoresAdded()).isEqualTo(2);
+        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(Score::stars).containsExactly(7.0, 7.0, 8.0);
+        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(Score::accuracy).containsExactly(80.0, 75.0, 90.0);
+        assertThat(repository.loadScores("player-1", Realm.PPV3)).extracting(Score::stars).containsExactly(8.0, 8.0, 9.0);
         ScoreFileRepository reloaded = createRepository();
         reloaded.readScores();
-        assertThat(reloaded.loadScores("player-1", Realm.DEFAULT)).extracting(Score::stars).containsExactly(7.0, 8.0);
-        assertThat(reloaded.loadScores("player-1", Realm.PPV3)).extracting(Score::stars).containsExactly(8.0, 9.0);
+        assertThat(reloaded.loadScores("player-1", Realm.DEFAULT)).extracting(Score::stars).containsExactly(7.0, 7.0, 8.0);
+        assertThat(reloaded.loadScores("player-1", Realm.PPV3)).extracting(Score::stars).containsExactly(8.0, 8.0, 9.0);
+        verify(api, never()).findRankedLeaderboard(anyLong(), any());
     }
 
     private ScoreFileRepository createRepository() {

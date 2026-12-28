@@ -15,8 +15,24 @@ loop For each realm
     activate Leaderboards
     Leaderboards --> Service : saved leaderboards
     deactivate Leaderboards
+end
 
-    loop For each saved leaderboard
+loop For each tracked player
+    Service -> Adapter : load full score history for both realms
+    activate Adapter
+    Adapter --> Service : score records
+    deactivate Adapter
+
+    note right of Service : Update leaderboard copies\nfrom player histories
+
+    Service -> Scores : addScores(default score events)
+    activate Scores
+    Scores --> Service : number of scores added
+    deactivate Scores
+end
+
+loop For each realm
+    loop For each saved leaderboard missing from histories
         Service -> Adapter : findRankedLeaderboard(id, realm)
         activate Adapter
         Adapter --> Service : current metadata, if ranked
@@ -26,32 +42,13 @@ loop For each realm
         end
     end
 
+end
+
+loop For each realm
     Service -> Leaderboards : updateLeaderboard(refreshed metadata, realm)
     activate Leaderboards
     Leaderboards --> Service
     deactivate Leaderboards
-end
-
-loop For each tracked player
-    Service -> Scores : mostRecentScoreDate(playerId)
-    activate Scores
-    Scores --> Service : latest score date
-    deactivate Scores
-
-    Service -> Adapter : load new scores for both realms
-    activate Adapter
-    Adapter --> Service : score records
-    deactivate Adapter
-
-    Service -> Leaderboards : updateLeaderboard() for each realm
-    activate Leaderboards
-    Leaderboards --> Service
-    deactivate Leaderboards
-
-    Service -> Scores : addScores(default score events)
-    activate Scores
-    Scores --> Service : number of scores added
-    deactivate Scores
 end
 
 Service --> Caller : score and leaderboard update summary
