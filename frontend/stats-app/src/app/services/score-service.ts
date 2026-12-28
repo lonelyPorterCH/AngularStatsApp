@@ -45,7 +45,11 @@ export class ScoreService {
     );
   }
 
-  updateAllScores(refreshLeaderboardStars: boolean): Observable<ScoreUpdateSummary> {
-    return this.http.post<ScoreUpdateSummary>(`${this.baseUrl}/players/scores/update`, {refreshLeaderboardStars});
+  updateAllScores(): Observable<ScoreUpdateSummary> {
+    return this.http.post<ScoreUpdateSummary>(`${this.baseUrl}/players/scores/update`, {});
+  }
+
+  updateNewScores(): Observable<Record<string, number>> {
+    return this.http.post<Record<string, number>>(`${this.baseUrl}/players/scores/update-new`, {});
   }
 }

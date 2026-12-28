@@ -70,31 +70,6 @@ public class ScoreFileRepository implements ScoreRepository {
         }
     }
 
-    @Override
-    public int addScores(Map<Realm, List<ScoreRecord>> scoresByRealm, String playerId) {
-        synchronized (lockFor(playerId)) {
-            List<ScoreEvent> events = new ArrayList<>();
-            Map<Realm, List<LeaderboardMetadata>> metadataByRealm = new EnumMap<>(Realm.class);
-            for (Map.Entry<Realm, List<ScoreRecord>> entry : scoresByRealm.entrySet()) {
-                List<LeaderboardMetadata> metadata = new ArrayList<>();
-                for (ScoreRecord score : entry.getValue()) {
-                    validateScoreRecord(score);
-                    events.add(score.event());
-                    metadata.add(score.leaderboard());
-                }
-                metadataByRealm.put(entry.getKey(), metadata);
-            }
-
-            // Save realm metadata before advancing the shared score history.
-            for (Realm realm : Realm.values()) {
-                if (metadataByRealm.containsKey(realm)) {
-                    leaderboardRepository.addScoreLeaderboards(metadataByRealm.get(realm), realm);
-                }
-            }
-            return saveScoreEvents(events, playerId).size();
-        }
-    }
-
     private List<ScoreEvent> saveScoreEvents(List<ScoreEvent> events, String playerId) {
         events.forEach(ScoreFileRepository::validateScoreEvent);
         List<ScoreEvent> updatedScores = new ArrayList<>(playerScores.getOrDefault(playerId, List.of()));
@@ -172,28 +147,9 @@ public class ScoreFileRepository implements ScoreRepository {
                 event.noFail());
     }
 
-    private static void validateScoreRecord(ScoreRecord score) {
-        if (score == null || score.event() == null) {
-            throw new IllegalArgumentException("Score event and leaderboard metadata are required");
-        }
-        validateScoreEvent(score.event());
-        validateLeaderboard(score.leaderboard());
-        if (score.event().leaderboardId() != score.leaderboard().leaderboardId()
-                || !score.event().songHash().equals(score.leaderboard().songHash())) {
-            throw new IllegalArgumentException("Score event and leaderboard metadata identities do not match");
-        }
-    }
-
     private static void validateScoreEvent(ScoreEvent event) {
         if (event == null || event.timeSet() == null || event.songHash() == null) {
             throw new IllegalArgumentException("Score event is missing its date or song hash");
-        }
-    }
-
-    private static void validateLeaderboard(LeaderboardMetadata metadata) {
-        if (metadata == null || metadata.songHash() == null || metadata.songName() == null
-                || metadata.levelAuthorName() == null) {
-            throw new IllegalArgumentException("Leaderboard metadata is missing required song information");
         }
     }
 

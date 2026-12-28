@@ -16,6 +16,7 @@ All notable changes to this project are documented in this file.
 - Save each player's score events before writing the refreshed leaderboard metadata; report failures to the caller.
 - Log added score events and leaderboard metadata changes during full updates at debug level.
 - Allow startup when score events lack leaderboard metadata; hide those scores until metadata is restored.
+- Route both score update buttons through the new update methods and remove the deprecated update path.
 
 ## [2.7.4] - 2026-12-20
 

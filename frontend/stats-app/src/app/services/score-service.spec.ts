@@ -72,16 +72,25 @@ describe('ScoreService', () => {
   it('posts a request to update all tracked players', async () => {
     const summary: ScoreUpdateSummary = {
       players: [{playerId: 'player-1', playerName: 'Player One', scoresAdded: 3}],
-      leaderboardStarsRefreshed: false,
+      leaderboardStarsRefreshed: true,
       leaderboardsChanged: 0,
       leaderboardsChecked: 0,
       leaderboardsSkipped: 0
     };
-    const promise = firstValueFrom(service.updateAllScores(false));
+    const promise = firstValueFrom(service.updateAllScores());
     const request = httpTesting.expectOne(`${environment.scoresApiBaseUrl}/players/scores/update`);
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({refreshLeaderboardStars: false});
+    expect(request.request.body).toEqual({});
     request.flush(summary);
     expect(await promise).toEqual(summary);
+  });
+
+  it('posts a request to update only new scores', async () => {
+    const promise = firstValueFrom(service.updateNewScores());
+    const request = httpTesting.expectOne(`${environment.scoresApiBaseUrl}/players/scores/update-new`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({});
+    request.flush({'player-1': 3});
+    expect(await promise).toEqual({'player-1': 3});
   });
 });

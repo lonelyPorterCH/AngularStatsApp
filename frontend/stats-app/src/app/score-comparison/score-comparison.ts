@@ -1,5 +1,5 @@
 import {Component, inject, OnDestroy, OnInit, signal} from '@angular/core';
-import {forkJoin, Subscription} from 'rxjs';
+import {forkJoin, map, Subscription} from 'rxjs';
 import {DatePipe} from '@angular/common';
 import {FormBuilder, FormsModule, ReactiveFormsModule, Validators} from '@angular/forms';
 import {MatButton} from '@angular/material/button';
@@ -246,7 +246,18 @@ export class ScoreComparison implements OnInit, OnDestroy {
     this.error.set('');
     this.updateSummary.set(null);
     this.refreshing.set(true);
-    this.scoreService.updateAllScores(refreshLeaderboardStars).subscribe({
+    const update = refreshLeaderboardStars
+      ? this.scoreService.updateAllScores()
+      : this.scoreService.updateNewScores().pipe(map(counts => ({
+        players: Object.entries(counts).map(([playerId, scoresAdded]) => ({
+          playerId, playerName: this.playerNames()[playerId] ?? playerId, scoresAdded
+        })),
+        leaderboardStarsRefreshed: false,
+        leaderboardsChanged: 0,
+        leaderboardsChecked: 0,
+        leaderboardsSkipped: 0
+      })));
+    update.subscribe({
       next: summary => {
         this.updateSummary.set(summary);
         this.loadComparison();

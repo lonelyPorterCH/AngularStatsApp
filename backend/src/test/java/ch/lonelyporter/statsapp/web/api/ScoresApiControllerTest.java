@@ -4,6 +4,9 @@ import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.SongDifficulty;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreUpdateSummary;
+import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
+import ch.lonelyporter.statsapp.domain.scoresaber.player.PlayerScoreUpdate;
 import ch.lonelyporter.statsapp.service.PlayerService;
 import ch.lonelyporter.statsapp.service.ScoreService;
 import org.junit.jupiter.api.Test;
@@ -19,6 +22,28 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class ScoresApiControllerTest {
+    @Test
+    void fullUpdateUsesNewMethodAndRefreshesPlayerProfiles() throws Exception {
+        ScoreService scores = mock(ScoreService.class);
+        PlayerService players = mock(PlayerService.class);
+        var tracked = List.of(new Player("123", "Player", "CH", 1));
+        var summary = new ScoreUpdateSummary(List.of(new PlayerScoreUpdate("123", "Player", 2)), true, 1, 3, 0);
+        when(players.getAllPlayers()).thenReturn(tracked);
+        when(scores.updateAllScores(tracked)).thenReturn(summary);
+        var mvc = MockMvcBuilders.standaloneSetup(new ScoresApiController(scores, players)).build();
+
+        mvc.perform(post("/api/scores/players/scores/update"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.players[0].playerId").value("123"))
+                .andExpect(jsonPath("$.players[0].scoresAdded").value(2))
+                .andExpect(jsonPath("$.leaderboardStarsRefreshed").value(true))
+                .andExpect(jsonPath("$.leaderboardsChanged").value(1));
+        var order = inOrder(players, scores);
+        order.verify(players).getAllPlayers();
+        order.verify(scores).updateAllScores(tracked);
+        order.verify(players).updatePlayers();
+    }
+
     @Test
     void updateNewScoresReturnsCountsWithoutUpdatingPlayerProfiles() throws Exception {
         ScoreService scores = mock(ScoreService.class);

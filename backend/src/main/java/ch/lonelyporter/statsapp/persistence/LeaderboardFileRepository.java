@@ -46,37 +46,6 @@ public class LeaderboardFileRepository implements LeaderboardRepository {
         }
     }
 
-    @Override
-    public synchronized void addScoreLeaderboards(List<LeaderboardMetadata> metadata, Realm realm) {
-        mergeScoreLeaderboards(metadata, realm, false);
-    }
-
-    @Override
-    public synchronized void refreshScoreLeaderboards(List<LeaderboardMetadata> metadata, Realm realm) {
-        mergeScoreLeaderboards(metadata, realm, true);
-    }
-
-    private void mergeScoreLeaderboards(List<LeaderboardMetadata> metadata, Realm realm, boolean refreshStars) {
-        Path file = leaderboardFile(realm);
-        Map<LeaderboardKey, LeaderboardMetadata> existing = readLeaderboards(file);
-        Map<LeaderboardKey, LeaderboardMetadata> updated = new LinkedHashMap<>(existing);
-        for (LeaderboardMetadata entry : metadata) {
-            validateLeaderboard(entry);
-            LeaderboardKey key = keyFor(entry);
-            LeaderboardMetadata previous = updated.get(key);
-            if (previous == null) {
-                updated.put(key, entry);
-            } else {
-                updated.put(key, new LeaderboardMetadata(previous.leaderboardId(), previous.songHash(),
-                        previous.songName(), previous.levelAuthorName(), refreshStars ? entry.stars() : previous.stars(),
-                        entry.difficulty() != null ? entry.difficulty() : previous.difficulty()));
-            }
-        }
-        if (!updated.equals(existing)) {
-            writeLeaderboards(file, new ArrayList<>(updated.values()));
-        }
-    }
-
     private Path leaderboardFile(Realm realm) {
         return Path.of(properties.storagePath()).resolve("realms").resolve(realm.getFileName() + ".json");
     }

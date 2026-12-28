@@ -76,7 +76,7 @@ class LeaderboardFileRepositoryTest {
     }
 
     @Test
-    void concurrentLegacyAndNewUpdatesPreserveBothSetsOfLeaderboards() throws Exception {
+    void concurrentUpdatesPreserveBothSetsOfLeaderboards() throws Exception {
         var repository = new LeaderboardFileRepository(mapper, new ScoresProperties(tempDir.toString()));
         var oldPath = LongStream.range(1, 21)
                 .mapToObj(id -> new LeaderboardMetadata(id, "hash-" + id, "song", "author", 5, null)).toList();
@@ -87,7 +87,7 @@ class LeaderboardFileRepositoryTest {
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(() -> {
                 start.await();
-                repository.addScoreLeaderboards(oldPath, Realm.DEFAULT);
+                repository.updateLeaderboard(oldPath, Realm.DEFAULT);
                 return null;
             });
             var second = executor.submit(() -> {

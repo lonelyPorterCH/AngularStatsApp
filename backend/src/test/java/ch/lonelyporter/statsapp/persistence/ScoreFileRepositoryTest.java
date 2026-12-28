@@ -15,7 +15,6 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -29,7 +28,10 @@ class ScoreFileRepositoryTest {
 
     @Test
     void concurrentUpdatesPreserveScoresInMemoryAndOnDisk() throws Exception {
-        ScoreFileRepository repository = createRepository();
+        var mapper = new ObjectMapper();
+        var properties = new ScoresProperties(tempDir.toString());
+        var leaderboards = new LeaderboardFileRepository(mapper, properties);
+        var repository = new ScoreFileRepository(mapper, properties, leaderboards);
         int threadCount = 8;
         int scoresPerThread = 10;
         CountDownLatch start = new CountDownLatch(1);
@@ -45,7 +47,8 @@ class ScoreFileRepositoryTest {
                         long id = (long) threadId * scoresPerThread + scoreIndex;
                         scores.add(score(id));
                     }
-                    repository.addScores(Map.of(Realm.DEFAULT, scores), "player-1");
+                    leaderboards.updateLeaderboard(scores.stream().map(ScoreRecord::leaderboard).toList(), Realm.DEFAULT);
+                    repository.addScores(scores.stream().map(ScoreRecord::event).toList(), "player-1");
                     return null;
                 }));
             }
@@ -68,9 +71,7 @@ class ScoreFileRepositoryTest {
         Files.writeString(scoreDirectory.resolve("existing"), "keep");
         ScoreFileRepository repository = createRepository();
         List<ScoreRecord> scores = List.of(score(1));
-        Map<Realm, List<ScoreRecord>> realms = Map.of(Realm.DEFAULT, scores);
-
-        assertThatThrownBy(() -> repository.addScores(realms, "player-1"))
+        assertThatThrownBy(() -> repository.addScores(scores.stream().map(ScoreRecord::event).toList(), "player-1"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Unable to save scores");
 
@@ -86,7 +87,8 @@ class ScoreFileRepositoryTest {
         var repository = new ScoreFileRepository(mapper, properties, leaderboards);
         ScoreRecord first = score(1);
         ScoreRecord second = score(2);
-        repository.addScores(Map.of(Realm.DEFAULT, List.of(first, second)), "player-1");
+        leaderboards.updateLeaderboard(List.of(first.leaderboard(), second.leaderboard()), Realm.DEFAULT);
+        repository.addScores(List.of(first.event(), second.event()), "player-1");
         Path leaderboardFile = tempDir.resolve("realms").resolve("Default.json");
         String leaderboardBefore = Files.readString(leaderboardFile);
         ScoreEvent third = score(3).event();
@@ -101,7 +103,7 @@ class ScoreFileRepositoryTest {
         assertThat(Files.readString(leaderboardFile)).isEqualTo(leaderboardBefore);
         assertThat(Files.exists(tempDir.resolve("realms").resolve("PPv3.json"))).isFalse();
 
-        leaderboards.refreshScoreLeaderboards(List.of(score(3).leaderboard()), Realm.DEFAULT);
+        leaderboards.updateLeaderboard(List.of(score(3).leaderboard()), Realm.DEFAULT);
         assertThat(repository.mostRecentScoreDate("player-1")).contains(third.timeSet());
         ScoreFileRepository reloaded = createRepository();
         reloaded.readScores();
@@ -134,18 +136,20 @@ class ScoreFileRepositoryTest {
     }
 
     @Test
-    void leaderboardUpdatesAreVisibleImmediatelyAndLegacyWritesKeepNewerMetadata() {
+    void leaderboardUpdatesAreVisibleImmediatelyAndScoreWritesKeepMetadata() {
         var mapper = new ObjectMapper();
         var properties = new ScoresProperties(tempDir.toString());
         var leaderboards = new LeaderboardFileRepository(mapper, properties);
         var repository = new ScoreFileRepository(mapper, properties, leaderboards);
         ScoreRecord first = score(1);
-        repository.addScores(Map.of(Realm.DEFAULT, List.of(first)), "player-1");
+        leaderboards.updateLeaderboard(List.of(first.leaderboard()), Realm.DEFAULT);
+        repository.addScores(List.of(first.event()), "player-1");
         var refreshed = new LeaderboardMetadata(1, "hash-1", "updated song", "author", 8, null);
 
         leaderboards.updateLeaderboard(List.of(refreshed), Realm.DEFAULT);
         assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(s -> s.stars()).containsExactly(8.0);
-        repository.addScores(Map.of(Realm.DEFAULT, List.of(first, score(2))), "player-2");
+        leaderboards.updateLeaderboard(List.of(score(2).leaderboard()), Realm.DEFAULT);
+        repository.addScores(List.of(first.event(), score(2).event()), "player-2");
 
         assertThat(leaderboards.getAllLeaderboardMetadata(Realm.DEFAULT))
                 .containsExactly(refreshed, score(2).leaderboard());

@@ -15,8 +15,6 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -124,10 +122,8 @@ class ScoreFileRepositoryLoadTest {
         assertThat(restarted.addScores(List.of(missing), "player-1")).isEmpty();
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    @SuppressWarnings("removal")
-    void fullUpdateRecoversAnOrphanOnlyPlayerWithoutDuplicatingTheScore(boolean legacy) throws Exception {
+    @Test
+    void fullUpdateRecoversAnOrphanOnlyPlayerWithoutDuplicatingTheScore() throws Exception {
         var mapper = new ObjectMapper();
         var properties = new ScoresProperties(tempDir.toString());
         var leaderboards = new LeaderboardFileRepository(mapper, properties);
@@ -146,7 +142,7 @@ class ScoreFileRepositoryLoadTest {
         when(api.loadScores("player-1", Realm.PPV3)).thenReturn(List.of());
         var service = new ScoreService(repository, api, leaderboards);
         var players = List.of(new Player("player-1", "Player", "CH", 1));
-        var summary = legacy ? service.updateAllScores(players, true) : service.updateAllScores(players);
+        var summary = service.updateAllScores(players);
 
         assertThat(summary.players().getFirst().scoresAdded()).isZero();
         assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(Score::leaderboardId).containsExactly(2L);

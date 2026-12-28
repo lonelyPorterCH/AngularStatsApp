@@ -80,16 +80,14 @@ public class ScoresApiController {
     }
 
     @PostMapping("/players/scores/update")
-    public ScoreUpdateSummary updateAllScores(@RequestBody ScoreUpdateRequest request) {
-        ScoreUpdateSummary result = scoreService.updateAllScores(
-                playerService.getAllPlayers(), request.refreshLeaderboardStars());
+    public ScoreUpdateSummary updateAllScores() {
+        ScoreUpdateSummary result = scoreService.updateAllScores(playerService.getAllPlayers());
         playerService.updatePlayers();
         return result;
     }
 
     @PostMapping("/players/scores/update-new")
     public Map<String, Integer> updateNewScores() {
-        // TODO: Migrate all leaderboard calls to the new Leaderboard Repo before switching the frontend to this endpoint.
         return scoreService.updateNewScores();
     }
 

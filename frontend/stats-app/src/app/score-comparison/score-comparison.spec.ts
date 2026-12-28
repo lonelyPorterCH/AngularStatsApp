@@ -14,6 +14,7 @@ describe('ScoreComparison player registration', () => {
     getUnplayedScores: ReturnType<typeof vi.fn>;
     addPlayer: ReturnType<typeof vi.fn>;
     updateAllScores: ReturnType<typeof vi.fn>;
+    updateNewScores: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -23,7 +24,8 @@ describe('ScoreComparison player registration', () => {
       getTopScores: vi.fn().mockReturnValue(of([])),
       getUnplayedScores: vi.fn().mockReturnValue(of([])),
       addPlayer: vi.fn(),
-      updateAllScores: vi.fn()
+      updateAllScores: vi.fn(),
+      updateNewScores: vi.fn()
     };
     TestBed.configureTestingModule({providers: [{provide: ScoreService, useValue: service}]});
     component = TestBed.runInInjectionContext(() => new ScoreComparison(service as unknown as ScoreService));
@@ -295,10 +297,46 @@ describe('ScoreComparison player registration', () => {
 
     component.refreshScores(true);
 
-    expect(service.updateAllScores).toHaveBeenCalledWith(true);
+    expect(service.updateAllScores).toHaveBeenCalledWith();
+    expect(service.updateNewScores).not.toHaveBeenCalled();
     expect(component.updateSummary()).toEqual(summary);
     expect(component.refreshing()).toBe(false);
     expect(service.getScores).toHaveBeenCalledWith(player.id, 'DEFAULT');
+  });
+
+  it('updates only new scores and displays counts with player names', () => {
+    component.players.set([player]);
+    component.playerNames.set({[player.id]: player.name});
+    component.selectedPlayer = player.id;
+    service.updateNewScores.mockReturnValue(of({[player.id]: 3, 'unknown': 1}));
+
+    component.refreshScores(false);
+
+    expect(service.updateNewScores).toHaveBeenCalledOnce();
+    expect(service.updateAllScores).not.toHaveBeenCalled();
+    expect(component.updateSummary()).toEqual({
+      players: [
+        {playerId: player.id, playerName: player.name, scoresAdded: 3},
+        {playerId: 'unknown', playerName: 'unknown', scoresAdded: 1}
+      ],
+      leaderboardStarsRefreshed: false,
+      leaderboardsChanged: 0,
+      leaderboardsChecked: 0,
+      leaderboardsSkipped: 0
+    });
+    expect(component.refreshing()).toBe(false);
+    expect(service.getScores).toHaveBeenCalledWith(player.id, 'DEFAULT');
+  });
+
+  it('reports a scores-only update failure', () => {
+    component.players.set([player]);
+    service.updateNewScores.mockReturnValue(throwError(() => new Error('Unavailable')));
+
+    component.refreshScores(false);
+
+    expect(component.refreshing()).toBe(false);
+    expect(component.updateSummary()).toBeNull();
+    expect(component.error()).toContain('Could not complete');
   });
 
   it('renders the update summary as a labeled dialog and dismisses it', () => {
