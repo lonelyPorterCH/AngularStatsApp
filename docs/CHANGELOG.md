@@ -7,7 +7,8 @@ All notable changes to this project are documented in this file.
 ### Added
 
 - Add a separate scores-only update API returning added-score counts by player ID.
-- Prepare a full-update path that refreshes saved leaderboards through the new repository before adding new scores.
+- Replace old full-update logic in backend with new one with better readability, as part of this change the backend now
+  uses a new LeaderboardRepository which does not cache the leaderboards anymore.
 
 ## [2.7.4] - 2026-12-20
 
@@ -17,9 +18,12 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
-- Store leaderboard metadata separately by realm. Score-only updates use each player's latest saved score date for both realms; full updates scan their histories.
-- Move the existing `scores/leaderboards.json` file to `scores/realms/Default.json` before upgrading; update everything to download PPv3 leaderboard data.
-- Check leaderboards missing from score histories directly; retain and report saved stars for unranked or unavailable difficulties.
+- Store leaderboard metadata separately by realm. Score-only updates use each player's latest saved score date for both
+  realms; full updates scan their histories.
+- Move the existing `scores/leaderboards.json` file to `scores/realms/Default.json` before upgrading; update everything
+  to download PPv3 leaderboard data.
+- Check leaderboards missing from score histories directly; retain and report saved stars for unranked or unavailable
+  difficulties.
 
 ## [2.7.3] - 2026-12-16
 
@@ -33,7 +37,8 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
-- Export a Beat Saber playlist of the selected player's unplayed ranked difficulties in an inclusive star range, using saved score history. Playlist options are hidden until opened.
+- Export a Beat Saber playlist of the selected player's unplayed ranked difficulties in an inclusive star range, using
+  saved score history. Playlist options are hidden until opened.
 
 ## [2.7.1] - 2026-12-06
 
@@ -46,7 +51,8 @@ All notable changes to this project are documented in this file.
 
 - Pie charts ignore axes, smoothing, gap filling, trend and stacking; aggregate slices do not select individual points.
 - Show an explicit message for empty pie charts or invalid/negative values.
-- Remove the obsolete chart-level smoothing client and its test; update stale tests to the current dataset smoothing and settings APIs.
+- Remove the obsolete chart-level smoothing client and its test; update stale tests to the current dataset smoothing and
+  settings APIs.
 - Remove the obsolete Angular starter-page test and isolate chart mocks for full-suite execution.
 
 ## [2.7.0] - 2026-11-23
@@ -61,7 +67,8 @@ All notable changes to this project are documented in this file.
 - Drag charts by their top edge, with a preview of the new placement.
 - Charts without a group appear directly on the dashboard instead of in an Ungrouped group.
 - Resize charts using a subtle corner grip integrated into the card edge, with a blue size preview before release.
-- Charts follow the cursor smoothly while moving or resizing, above a slightly larger blue preview visible around the edges, then snap to the previewed grid on release.
+- Charts follow the cursor smoothly while moving or resizing, above a slightly larger blue preview visible around the
+  edges, then snap to the previewed grid on release.
 - Disable View Details while editing the layout to prevent accidentally leaving unsaved changes.
 
 ## [2.6.3] - 2026-11-20
