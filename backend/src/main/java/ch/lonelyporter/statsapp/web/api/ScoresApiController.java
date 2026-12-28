@@ -1,23 +1,13 @@
 package ch.lonelyporter.statsapp.web.api;
 
 import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
-import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
-import ch.lonelyporter.statsapp.domain.scoresaber.score.Score;
-import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
-import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreUpdateSummary;
-import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
+import ch.lonelyporter.statsapp.service.PlayerService;
+import ch.lonelyporter.statsapp.service.ScoreService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import ch.lonelyporter.statsapp.service.PlayerService;
-import ch.lonelyporter.statsapp.service.ScoreService;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -95,6 +85,12 @@ public class ScoresApiController {
                 playerService.getAllPlayers(), request.refreshLeaderboardStars());
         playerService.updatePlayers();
         return result;
+    }
+
+    @PostMapping("/players/scores/update-new")
+    public Map<String, Integer> updateNewScores() {
+        // TODO: Migrate all leaderboard calls to the new Leaderboard Repo before switching the frontend to this endpoint.
+        return scoreService.updateNewScores();
     }
 
     private static void validatePlayerId(String playerId) {

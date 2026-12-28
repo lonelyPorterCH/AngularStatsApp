@@ -7,8 +7,13 @@ participant "ScoreRepository" as Scores
 participant "ScoresaberApiAdapter" as Adapter
 participant "LeaderboardRepository" as Leaderboards
 
-Caller -> Service : updateNewScores(trackedPlayers)
+Caller -> Service : updateNewScores()
 activate Service
+
+Service -> Scores : getAllPlayerIds()
+activate Scores
+Scores --> Service : player IDs
+deactivate Scores
 
 loop For each tracked player
     Service -> Scores : mostRecentScoreDate(playerId)
@@ -21,18 +26,18 @@ loop For each tracked player
     Adapter --> Service : all Scores after given Date
     deactivate Adapter
 
+    Service -> Leaderboards : updateLeaderboard() for each realm
+    activate Leaderboards
+    Leaderboards --> Service
+    deactivate Leaderboards
+
     Service -> Scores : addScores()
     activate Scores
     Scores --> Service : number of scores added
     deactivate Scores
-
-    Service -> Leaderboards : updateLeaderboard()
-    activate Leaderboards
-    Leaderboards --> Service
-    deactivate Leaderboards
 end
 
-Service --> Caller : player score updates
+Service --> Caller : player IDs and added score counts
 deactivate Service
 
 @enduml

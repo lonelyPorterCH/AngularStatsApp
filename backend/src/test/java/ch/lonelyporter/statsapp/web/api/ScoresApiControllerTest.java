@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -18,6 +19,21 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class ScoresApiControllerTest {
+    @Test
+    void updateNewScoresReturnsCountsWithoutUpdatingPlayerProfiles() throws Exception {
+        ScoreService scores = mock(ScoreService.class);
+        PlayerService players = mock(PlayerService.class);
+        when(scores.updateNewScores()).thenReturn(Map.of("123", 3, "456", 0));
+        var mvc = MockMvcBuilders.standaloneSetup(new ScoresApiController(scores, players)).build();
+
+        mvc.perform(post("/api/scores/players/scores/update-new"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['123']").value(3))
+                .andExpect(jsonPath("$['456']").value(0));
+        verify(scores).updateNewScores();
+        verifyNoInteractions(players);
+    }
+
     @Test
     void unplayedEndpointReturnsPlaylistMetadata() throws Exception {
         ScoreService scores = mock(ScoreService.class);

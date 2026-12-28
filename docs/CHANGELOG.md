@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.5] - 2026-12-28
+
+### Added
+
+- Add a separate scores-only update API returning added-score counts by player ID.
+
 ## [2.7.4] - 2026-12-20
 
 ### Added
