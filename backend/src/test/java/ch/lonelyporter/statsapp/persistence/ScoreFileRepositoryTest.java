@@ -1,9 +1,6 @@
 package ch.lonelyporter.statsapp.persistence;
 
-import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
-import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
-import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreEvent;
-import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -71,7 +68,9 @@ class ScoreFileRepositoryTest {
         Files.writeString(scoreDirectory.resolve("existing"), "keep");
         ScoreFileRepository repository = createRepository();
         List<ScoreRecord> scores = List.of(score(1));
-        assertThatThrownBy(() -> repository.addScores(scores.stream().map(ScoreRecord::event).toList(), "player-1"))
+        List<ScoreEvent> events = scores.stream().map(ScoreRecord::event).toList();
+
+        assertThatThrownBy(() -> repository.addScores(events, "player-1"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Unable to save scores");
 
@@ -97,7 +96,8 @@ class ScoreFileRepositoryTest {
         assertThat(repository.addScores(List.of(third), "player-1")).isEmpty();
 
         List<ScoreEvent> saved = new ObjectMapper().readValue(tempDir.resolve("player-1.json").toFile(),
-                new TypeReference<>() {});
+                new TypeReference<>() {
+                });
         assertThat(saved).containsExactly(first.event(), second.event(), third);
         assertThat(repository.mostRecentScoreDate("player-1")).contains(second.event().timeSet());
         assertThat(Files.readString(leaderboardFile)).isEqualTo(leaderboardBefore);
@@ -114,8 +114,9 @@ class ScoreFileRepositoryTest {
     void eventOnlyUpdateRejectsInvalidEventsWithoutWriting() {
         ScoreFileRepository repository = createRepository();
         ScoreEvent invalid = new ScoreEvent(2, null, 2, 100, "hash-2", false, false);
+        List<ScoreEvent> events = List.of(score(1).event(), invalid);
 
-        assertThatThrownBy(() -> repository.addScores(List.of(score(1).event(), invalid), "player-1"))
+        assertThatThrownBy(() -> repository.addScores(events, "player-1"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(Files.exists(tempDir.resolve("player-1.json"))).isFalse();
         assertThat(repository.getAllPlayerIds()).isEmpty();
@@ -126,8 +127,9 @@ class ScoreFileRepositoryTest {
         Path scoreDirectory = Files.createDirectory(tempDir.resolve("player-1.json"));
         Files.writeString(scoreDirectory.resolve("existing"), "keep");
         ScoreFileRepository repository = createRepository();
+        List<ScoreEvent> events = List.of(score(1).event());
 
-        assertThatThrownBy(() -> repository.addScores(List.of(score(1).event()), "player-1"))
+        assertThatThrownBy(() -> repository.addScores(events, "player-1"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Unable to save scores");
         assertThat(repository.getAllPlayerIds()).isEmpty();
@@ -147,13 +149,13 @@ class ScoreFileRepositoryTest {
         var refreshed = new LeaderboardMetadata(1, "hash-1", "updated song", "author", 8, null);
 
         leaderboards.updateLeaderboard(List.of(refreshed), Realm.DEFAULT);
-        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(s -> s.stars()).containsExactly(8.0);
+        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(Score::stars).containsExactly(8.0);
         leaderboards.updateLeaderboard(List.of(score(2).leaderboard()), Realm.DEFAULT);
         repository.addScores(List.of(first.event(), score(2).event()), "player-2");
 
         assertThat(leaderboards.getAllLeaderboardMetadata(Realm.DEFAULT))
                 .containsExactly(refreshed, score(2).leaderboard());
-        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(s -> s.songName())
+        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(Score::songName)
                 .containsExactly("updated song");
     }
 

@@ -27,6 +27,13 @@ import java.util.concurrent.TimeUnit;
 public class ScoresaberApiAdapter {
     private static final int PAGE_SIZE = 100;
     private static final long SCORE_PAGE_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
+
+    //Query parameters
+    private static final String REALM_ID = "realmId";
+    private static final String LIMIT = "limit";
+    private static final String SORT = "sort";
+    private static final String PAGE = "page";
+
     private final RestClient restClient;
     private final String scoresPath;
     private final String playerDetailsPath;
@@ -109,7 +116,7 @@ public class ScoresaberApiAdapter {
         awaitScoreSaberRequestSlot();
         PlayerScoresDto.Leaderboard leaderboard = Objects.requireNonNull(restClient.get()
                         .uri(uriBuilder -> uriBuilder.path("/api/v2/leaderboards/{id}")
-                                .queryParam("realmId", realm.getId())
+                                .queryParam(REALM_ID, realm.getId())
                                 .build(leaderboardId))
                         .retrieve().body(PlayerScoresDto.Leaderboard.class),
                 "ScoreSaber returned an empty leaderboard response");
@@ -142,10 +149,10 @@ public class ScoresaberApiAdapter {
         awaitScoreSaberRequestSlot();
         return Objects.requireNonNull(restClient.get()
                 .uri(uriBuilder -> uriBuilder.path(scoresPath)
-                        .queryParam("page", 1)
-                        .queryParam("limit", 10)
-                        .queryParam("sort", "top")
-                        .queryParam("realmId", realm.getId())
+                        .queryParam(PAGE, 1)
+                        .queryParam(LIMIT, 10)
+                        .queryParam(SORT, "top")
+                        .queryParam(REALM_ID, realm.getId())
                         .build(playerId))
                 .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-store")
                 .retrieve()
@@ -157,12 +164,12 @@ public class ScoresaberApiAdapter {
 
         return Objects.requireNonNull(restClient.get()
                 .uri(uriBuilder -> uriBuilder.path("/api/v2/maps")
-                        .queryParam("page", requestedPage)
-                        .queryParam("limit", 14)
+                        .queryParam(PAGE, requestedPage)
+                        .queryParam(LIMIT, 14)
                         .queryParam("sortDirection", "desc")
                         .queryParam("minStars", minStars)
                         .queryParam("maxStars", maxStars)
-                        .queryParam("realmId", realm.getId())
+                        .queryParam(REALM_ID, realm.getId())
                         .build())
                 .retrieve().body(MapsDto.class), "ScoreSaber returned an empty maps response");
     }
@@ -171,10 +178,10 @@ public class ScoresaberApiAdapter {
         awaitScoreSaberRequestSlot();
         PlayerScoresDto response = Objects.requireNonNull(restClient.get()
                 .uri(uriBuilder -> uriBuilder.path(scoresPath)
-                        .queryParam("page", page)
-                        .queryParam("limit", PAGE_SIZE)
-                        .queryParam("sort", "recent")
-                        .queryParam("realmId", realm.getId())
+                        .queryParam(PAGE, page)
+                        .queryParam(LIMIT, PAGE_SIZE)
+                        .queryParam(SORT, "recent")
+                        .queryParam(REALM_ID, realm.getId())
                         .build(playerId))
                 .retrieve()
                 .body(PlayerScoresDto.class), "ScoreSaber returned an empty response body");

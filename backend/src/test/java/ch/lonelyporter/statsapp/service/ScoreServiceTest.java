@@ -1,16 +1,15 @@
 package ch.lonelyporter.statsapp.service;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
-import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.PlayerScoreUpdate;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresaberApiAdapter;
-import org.junit.jupiter.api.Test;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -104,10 +103,10 @@ class ScoreServiceTest {
         LocalDateTime latest = LocalDateTime.of(2026, 11, 5, 12, 0);
         LeaderboardMetadata metadata = new LeaderboardMetadata(1, "hash", "song", "author", 7, null);
         ScoreEvent event = new ScoreEvent(1, latest.plusDays(1), 1, 90, "hash", false, false);
-        ScoreRecord record = new ScoreRecord(event, metadata);
+        ScoreRecord scoreRecord = new ScoreRecord(event, metadata);
         when(scoreRepository.getAllPlayerIds()).thenReturn(List.of(second, first));
         when(scoreRepository.mostRecentScoreDate(first)).thenReturn(Optional.of(latest));
-        when(apiAdapter.loadScores(first, latest, Realm.DEFAULT)).thenReturn(List.of(record, record));
+        when(apiAdapter.loadScores(first, latest, Realm.DEFAULT)).thenReturn(List.of(scoreRecord, scoreRecord));
         when(scoreRepository.addScores(List.of(event, event), first)).thenReturn(List.of(event));
 
         var updates = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
@@ -124,14 +123,14 @@ class ScoreServiceTest {
 
     @Test
     void updateNewScoresDoesNotSaveEventsWhenLeaderboardUpdateFails() {
+        ScoreService scoreService = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository);
         String playerId = "player-1";
         when(scoreRepository.getAllPlayerIds()).thenReturn(List.of(playerId));
         doNothing().when(leaderboardRepository).updateLeaderboard(List.of(), Realm.DEFAULT);
         doThrow(new IllegalStateException("Leaderboard write failed"))
                 .when(leaderboardRepository).updateLeaderboard(List.of(), Realm.PPV3);
 
-        assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
-                .updateNewScores())
+        assertThatThrownBy(scoreService::updateNewScores)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Leaderboard write failed");
 
@@ -192,10 +191,10 @@ class ScoreServiceTest {
         LeaderboardMetadata saved = new LeaderboardMetadata(1, "hash", "song", "author", 5, null);
         LeaderboardMetadata current = new LeaderboardMetadata(1, "hash", "song", "author", 7, null);
         ScoreEvent event = new ScoreEvent(1, LocalDateTime.of(2026, 1, 1, 0, 0), 1, 90, "hash", false, false);
-        ScoreRecord record = new ScoreRecord(event, current);
+        ScoreRecord scoreRecord = new ScoreRecord(event, current);
         when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(saved));
-        when(apiAdapter.loadScores(first.id(), Realm.DEFAULT)).thenReturn(List.of(record));
-        when(apiAdapter.loadScores(second.id(), Realm.DEFAULT)).thenReturn(List.of(record));
+        when(apiAdapter.loadScores(first.id(), Realm.DEFAULT)).thenReturn(List.of(scoreRecord));
+        when(apiAdapter.loadScores(second.id(), Realm.DEFAULT)).thenReturn(List.of(scoreRecord));
 
         var summary = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
                 .updateAllScores(List.of(second, first));
@@ -210,14 +209,16 @@ class ScoreServiceTest {
 
     @Test
     void fullUpdateRejectsMismatchedLeaderboardAfterSavingScores() {
+        ScoreService scoreService = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository);
         Player player = new Player("player-1", "First", "CH", 1);
+        List<Player> players = List.of(player);
         LeaderboardMetadata saved = new LeaderboardMetadata(1, "hash", "song", "author", 5, null);
         LeaderboardMetadata mismatch = new LeaderboardMetadata(1, "other", "song", "author", 7, null);
         when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(saved));
         when(apiAdapter.findRankedLeaderboard(1, Realm.DEFAULT)).thenReturn(Optional.of(mismatch));
 
-        assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
-                .updateAllScores(List.of(player)))
+        assertThatThrownBy(() -> scoreService
+                .updateAllScores(players))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("mismatched metadata");
         verify(leaderboardRepository, never()).updateLeaderboard(anyList(), any());
@@ -241,13 +242,15 @@ class ScoreServiceTest {
 
     @Test
     void fullUpdateReportsLeaderboardWriteFailureAfterSavingScores() {
+        ScoreService scoreService = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository);
         Player player = new Player("player-1", "First", "CH", 1);
+        List<Player> players = List.of(player);
         doNothing().when(leaderboardRepository).updateLeaderboard(anyList(), eq(Realm.DEFAULT));
         doThrow(new IllegalStateException("Leaderboard write failed"))
                 .when(leaderboardRepository).updateLeaderboard(anyList(), eq(Realm.PPV3));
 
-        assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
-                .updateAllScores(List.of(player)))
+        assertThatThrownBy(() -> scoreService
+                .updateAllScores(players))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Leaderboard write failed");
         var order = inOrder(scoreRepository, leaderboardRepository);
@@ -258,7 +261,9 @@ class ScoreServiceTest {
 
     @Test
     void fullUpdateDoesNotLogLeaderboardChangesWhenTheirWriteFails() {
+        ScoreService scoreService = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository);
         Player player = new Player("player-1", "First", "CH", 1);
+        List<Player> players = List.of(player);
         LeaderboardMetadata old = new LeaderboardMetadata(1, "hash", "song", "author", 5, null);
         LeaderboardMetadata current = new LeaderboardMetadata(1, "hash", "song", "author", 7, null);
         ScoreEvent event = new ScoreEvent(1, LocalDateTime.of(2026, 1, 1, 0, 0), 1, 90, "hash", false, false);
@@ -275,8 +280,8 @@ class ScoreServiceTest {
         logger.addAppender(appender);
         logger.setLevel(Level.DEBUG);
         try {
-            assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
-                    .updateAllScores(List.of(player)))
+            assertThatThrownBy(() -> scoreService
+                    .updateAllScores(players))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(appender.list.stream().map(ILoggingEvent::getFormattedMessage))
                     .anyMatch(message -> message.startsWith("Found new score"))

@@ -41,7 +41,8 @@ class LeaderboardFileRepositoryTest {
         repository.updateLeaderboard(List.of(updated, added), Realm.DEFAULT);
 
         List<LeaderboardMetadata> saved = mapper.readValue(
-                tempDir.resolve("realms").resolve("Default.json").toFile(), new TypeReference<>() {});
+                tempDir.resolve("realms").resolve("Default.json").toFile(), new TypeReference<>() {
+                });
         assertThat(saved).containsExactly(updated, other, added);
         assertThat(Files.readString(ppv3)).isEqualTo(otherRealmBefore);
     }
@@ -58,7 +59,8 @@ class LeaderboardFileRepositoryTest {
 
         repository.updateLeaderboard(List.of(third), Realm.DEFAULT);
 
-        List<LeaderboardMetadata> saved = mapper.readValue(file.toFile(), new TypeReference<>() {});
+        List<LeaderboardMetadata> saved = mapper.readValue(file.toFile(), new TypeReference<>() {
+        });
         assertThat(saved).containsExactly(first, external, third);
     }
 
@@ -108,16 +110,19 @@ class LeaderboardFileRepositoryTest {
     void invalidInputAndCorruptFileDoNotOverwriteExistingData() throws Exception {
         var repository = new LeaderboardFileRepository(mapper, new ScoresProperties(tempDir.toString()));
         var valid = new LeaderboardMetadata(1, "hash", "song", "author", 5, null);
-        repository.updateLeaderboard(List.of(valid), Realm.DEFAULT);
+        var invalid = new LeaderboardMetadata(2, null, "song", "author", 5, null);
+        List<LeaderboardMetadata> validMetadataList = List.of(valid);
+
+        repository.updateLeaderboard(validMetadataList, Realm.DEFAULT);
         Path file = tempDir.resolve("realms").resolve("Default.json");
         String before = Files.readString(file);
-        var invalid = new LeaderboardMetadata(2, null, "song", "author", 5, null);
+        List<LeaderboardMetadata> metadata = List.of(valid, invalid);
 
-        assertThatThrownBy(() -> repository.updateLeaderboard(List.of(valid, invalid), Realm.DEFAULT))
+        assertThatThrownBy(() -> repository.updateLeaderboard(metadata, Realm.DEFAULT))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(Files.readString(file)).isEqualTo(before);
         Files.writeString(file, "{ invalid");
-        assertThatThrownBy(() -> repository.updateLeaderboard(List.of(valid), Realm.DEFAULT))
+        assertThatThrownBy(() -> repository.updateLeaderboard(validMetadataList, Realm.DEFAULT))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Unable to read leaderboard metadata");
         assertThat(Files.readString(file)).isEqualTo("{ invalid");
