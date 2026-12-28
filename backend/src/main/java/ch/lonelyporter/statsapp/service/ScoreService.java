@@ -62,9 +62,20 @@ public class ScoreService {
      */
     public Map<String, Integer> updateNewScores() {
         Map<String, Integer> updates = new LinkedHashMap<>();
+
         for (String playerId : scoreRepository.getAllPlayerIds().stream().sorted().toList()) {
             LocalDateTime startDate = scoreRepository.mostRecentScoreDate(playerId).orElse(LocalDateTime.MIN);
-            updates.put(playerId, updateScoresAndLeaderboards(playerId, startDate));
+            //1. Get new Scores
+            List<ScoreRecord> defaultScores = apiAdapter.loadScores(playerId, startDate, Realm.DEFAULT);
+            List<ScoreRecord> ppv3Scores = apiAdapter.loadScores(playerId, startDate, Realm.PPV3);
+
+            //2. Update leaderboard per realm
+            leaderboardRepository.updateLeaderboard(defaultScores.stream().map(ScoreRecord::leaderboard).toList(), Realm.DEFAULT);
+            leaderboardRepository.updateLeaderboard(ppv3Scores.stream().map(ScoreRecord::leaderboard).toList(), Realm.PPV3);
+
+            //3. Save new Plays (PPv3 is a mirror realm, so we only save default scores)
+            int update = scoreRepository.addScores(defaultScores.stream().map(ScoreRecord::event).toList(), playerId).size();
+            updates.put(playerId, update);
         }
         return updates;
     }
@@ -128,19 +139,6 @@ public class ScoreService {
             updated.put(key, metadata);
             refreshed.add(key);
         }
-    }
-
-    private int updateScoresAndLeaderboards(String playerId, LocalDateTime startDate) {
-        //1. Get new Scores
-        List<ScoreRecord> defaultScores = apiAdapter.loadScores(playerId, startDate, Realm.DEFAULT);
-        List<ScoreRecord> ppv3Scores = apiAdapter.loadScores(playerId, startDate, Realm.PPV3);
-
-        //2. Update leaderboard per realm
-        leaderboardRepository.updateLeaderboard(defaultScores.stream().map(ScoreRecord::leaderboard).toList(), Realm.DEFAULT);
-        leaderboardRepository.updateLeaderboard(ppv3Scores.stream().map(ScoreRecord::leaderboard).toList(), Realm.PPV3);
-
-        //3. Save new Plays (PPv3 is a mirror realm, so we only save default scores)
-        return scoreRepository.addScores(defaultScores.stream().map(ScoreRecord::event).toList(), playerId).size();
     }
 
     private ScoreUpdateSummary refreshMissingLeaderboards(List<LeaderboardMetadata> saved,
