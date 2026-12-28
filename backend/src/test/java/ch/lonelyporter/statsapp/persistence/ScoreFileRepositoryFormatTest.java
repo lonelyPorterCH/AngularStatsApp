@@ -264,10 +264,12 @@ class ScoreFileRepositoryFormatTest {
                 .noneMatch(message -> message.contains("2022-01-19T19:09:08"));
         assertThat(debugMessages)
                 .anyMatch(message -> message.contains("Updated leaderboard") && message.contains("realm DEFAULT")
-                        && message.contains("stars=5.0") && message.contains("stars=7.0"))
+                        && message.endsWith("stars 5.0 -> 7.0"))
                 .anyMatch(message -> message.contains("Updated leaderboard") && message.contains("realm PPV3")
-                        && message.contains("stars=6.0") && message.contains("stars=8.0"))
-                .anyMatch(message -> message.contains("Added leaderboard") && message.contains("leaderboard 2"));
+                        && message.endsWith("stars 6.0 -> 8.0"))
+                .anyMatch(message -> message.contains("Added leaderboard") && message.contains("leaderboard 2")
+                        && message.endsWith("stars 8.0"))
+                .noneMatch(message -> message.contains("LeaderboardMetadata["));
     }
 
     private int saveScores(ScoreFileRepository repository, Map<Realm, List<ScoreRecord>> histories, String playerId) {

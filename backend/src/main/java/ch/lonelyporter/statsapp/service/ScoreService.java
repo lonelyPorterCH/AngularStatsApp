@@ -220,11 +220,11 @@ public class ScoreService {
             LeaderboardMetadata current = updated.get(key);
             LeaderboardMetadata old = previous.get(key);
             if (old == null) {
-                log.debug("Added leaderboard for song '{}' (leaderboard {}, realm {}): {}",
-                        current.songName(), current.leaderboardId(), realm, current);
+                log.debug("Added leaderboard for song '{}' (leaderboard {}, realm {}): stars {}",
+                        current.songName(), current.leaderboardId(), realm, current.stars());
             } else if (!old.equals(current)) {
-                log.debug("Updated leaderboard for song '{}' (leaderboard {}, realm {}): {} -> {}",
-                        current.songName(), current.leaderboardId(), realm, old, current);
+                log.debug("Updated leaderboard for song '{}' (leaderboard {}, realm {}): stars {} -> {}",
+                        current.songName(), current.leaderboardId(), realm, old.stars(), current.stars());
             }
         }
     }
