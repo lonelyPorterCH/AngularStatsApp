@@ -1,20 +1,21 @@
 @startuml
 title Update new scores
 
+participant "Caller" as Caller
 participant "ScoreService" as Service
-participant "ScoresaberApiAdapter" as Adapter
 participant "ScoreRepository" as Scores
+participant "ScoresaberApiAdapter" as Adapter
 participant "LeaderboardRepository" as Leaderboards
 
--> Service : updateNewScores()
+Caller -> Service : updateNewScores(trackedPlayers)
 activate Service
 
-Service -> Scores : getAllPlayerIds()
-activate Scores
-Scores --> Service : player IDs
-deactivate Scores
-
 loop For each tracked player
+    Service -> Scores : mostRecentScoreDate(playerId)
+    activate Scores
+    Scores --> Service : latest score date
+    deactivate Scores
+
     Service -> Adapter : loadScores()
     activate Adapter
     Adapter --> Service : all Scores after given Date
@@ -22,7 +23,7 @@ loop For each tracked player
 
     Service -> Scores : addScores()
     activate Scores
-    Scores --> Service
+    Scores --> Service : number of scores added
     deactivate Scores
 
     Service -> Leaderboards : updateLeaderboard()
@@ -31,6 +32,7 @@ loop For each tracked player
     deactivate Leaderboards
 end
 
+Service --> Caller : player score updates
 deactivate Service
 
 @enduml

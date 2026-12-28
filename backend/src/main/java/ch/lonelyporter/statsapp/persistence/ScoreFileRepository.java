@@ -66,9 +66,9 @@ public class ScoreFileRepository implements ScoreRepository {
     }
 
     @Override
-    public void addScores(List<ScoreEvent> scores, String playerId) {
+    public int addScores(List<ScoreEvent> scores, String playerId) {
         synchronized (lockFor(playerId)) {
-            saveScoreEvents(scores, playerId);
+            return saveScoreEvents(scores, playerId);
         }
     }
 

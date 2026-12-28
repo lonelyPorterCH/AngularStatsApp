@@ -93,6 +93,30 @@ class ScoreServiceTest {
     }
 
     @Test
+    void updateNewScoresReturnsActualAddedCountsForEachPlayer() {
+        Player first = new Player("player-1", "First", "CH", 1);
+        Player second = new Player("player-2", "Second", "US", 2);
+        LocalDateTime latest = LocalDateTime.of(2026, 11, 5, 12, 0);
+        LeaderboardMetadata metadata = new LeaderboardMetadata(1, "hash", "song", "author", 7, null);
+        ScoreEvent event = new ScoreEvent(1, latest.plusDays(1), 1, 90, "hash", false);
+        ScoreRecord record = new ScoreRecord(event, metadata);
+        when(scoreRepository.mostRecentScoreDate(first.id())).thenReturn(Optional.of(latest));
+        when(apiAdapter.loadScores(first.id(), latest, Realm.DEFAULT)).thenReturn(List.of(record, record));
+        when(scoreRepository.addScores(List.of(event, event), first.id())).thenReturn(1);
+
+        var updates = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
+                .updateNewScores(List.of(second, first));
+
+        assertThat(updates).containsExactly(
+                new PlayerScoreUpdate(first.id(), "First", 1),
+                new PlayerScoreUpdate(second.id(), "Second", 0));
+        verify(apiAdapter).loadScores(first.id(), latest, Realm.PPV3);
+        verify(apiAdapter).loadScores(second.id(), LocalDateTime.MIN, Realm.DEFAULT);
+        verify(leaderboardRepository).updateLeaderboard(List.of(metadata, metadata), Realm.DEFAULT);
+        verify(leaderboardRepository, times(2)).updateLeaderboard(List.of(), Realm.PPV3);
+    }
+
+    @Test
     void updateAllPlayersRefreshesCachedStarsAndReportsPerPlayerCounts() {
         Player first = new Player("player-1", "First", "CH", 1);
         Player second = new Player("player-2", "Second", "US", 2);
