@@ -1,0 +1,60 @@
+@startuml
+title Update all scores and leaderboards
+
+participant "Caller" as Caller
+participant "ScoreService" as Service
+participant "ScoreRepository" as Scores
+participant "ScoresaberApiAdapter" as Adapter
+participant "LeaderboardRepository" as Leaderboards
+
+Caller -> Service : updateAllScores(trackedPlayers)
+activate Service
+
+loop For each realm
+    Service -> Leaderboards : getAllLeaderboardMetadata(realm)
+    activate Leaderboards
+    Leaderboards --> Service : saved leaderboards
+    deactivate Leaderboards
+
+    loop For each saved leaderboard
+        Service -> Adapter : findRankedLeaderboard(id, realm)
+        activate Adapter
+        Adapter --> Service : current metadata, if ranked
+        deactivate Adapter
+        opt Unranked or unavailable
+            note right of Service : Retain saved metadata
+        end
+    end
+
+    Service -> Leaderboards : updateLeaderboard(refreshed metadata, realm)
+    activate Leaderboards
+    Leaderboards --> Service
+    deactivate Leaderboards
+end
+
+loop For each tracked player
+    Service -> Scores : mostRecentScoreDate(playerId)
+    activate Scores
+    Scores --> Service : latest score date
+    deactivate Scores
+
+    Service -> Adapter : load new scores for both realms
+    activate Adapter
+    Adapter --> Service : score records
+    deactivate Adapter
+
+    Service -> Leaderboards : updateLeaderboard() for each realm
+    activate Leaderboards
+    Leaderboards --> Service
+    deactivate Leaderboards
+
+    Service -> Scores : addScores(default score events)
+    activate Scores
+    Scores --> Service : number of scores added
+    deactivate Scores
+end
+
+Service --> Caller : score and leaderboard update summary
+deactivate Service
+
+@enduml

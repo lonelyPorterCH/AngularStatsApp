@@ -60,6 +60,19 @@ class LeaderboardFileRepositoryTest {
     }
 
     @Test
+    void readsLeaderboardMetadataForTheSelectedRealmFromDisk() throws Exception {
+        var repository = new LeaderboardFileRepository(mapper, new ScoresProperties(tempDir.toString()));
+        var first = new LeaderboardMetadata(1, "one", "song", "author", 5, null);
+        var external = new LeaderboardMetadata(2, "two", "song", "author", 6, null);
+        repository.updateLeaderboard(List.of(first), Realm.DEFAULT);
+        Path file = tempDir.resolve("realms").resolve("Default.json");
+        Files.writeString(file, mapper.writeValueAsString(List.of(first, external)));
+
+        assertThat(repository.getAllLeaderboardMetadata(Realm.DEFAULT)).containsExactly(first, external);
+        assertThat(repository.getAllLeaderboardMetadata(Realm.PPV3)).isEmpty();
+    }
+
+    @Test
     void invalidInputAndCorruptFileDoNotOverwriteExistingData() throws Exception {
         var repository = new LeaderboardFileRepository(mapper, new ScoresProperties(tempDir.toString()));
         var valid = new LeaderboardMetadata(1, "hash", "song", "author", 5, null);

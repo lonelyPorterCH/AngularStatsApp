@@ -69,6 +69,22 @@ public class ScoreService {
         return updates;
     }
 
+    /**
+     * Refreshes all saved leaderboard metadata and adds new scores for the tracked players.
+     */
+    public ScoreUpdateSummary updateAllScores(List<Player> trackedPlayers) {
+        LeaderboardRefreshStats stats = refreshAllLeaderboards();
+        List<PlayerScoreUpdate> updates = new ArrayList<>(trackedPlayers.size());
+
+        for (Player player : trackedPlayers.stream().sorted(Comparator.comparing(Player::id)).toList()) {
+            LocalDateTime startDate = scoreRepository.mostRecentScoreDate(player.id()).orElse(LocalDateTime.MIN);
+            int added = updateScoresAndLeaderboards(player.id(), startDate);
+            updates.add(new PlayerScoreUpdate(player.id(), player.name(), added));
+        }
+
+        return new ScoreUpdateSummary(updates, true, stats.changed(), stats.checked(), stats.skipped());
+    }
+
     private int updateScoresAndLeaderboards(String playerId, LocalDateTime startDate) {
         //1. Get new Scores
         List<ScoreRecord> defaultScores = apiAdapter.loadScores(playerId, startDate, Realm.DEFAULT);
@@ -80,6 +96,45 @@ public class ScoreService {
 
         //3. Save new Plays (PPv3 is a mirror realm, so we only save default scores)
         return scoreRepository.addScores(defaultScores.stream().map(ScoreRecord::event).toList(), playerId);
+    }
+
+    private LeaderboardRefreshStats refreshAllLeaderboards() {
+        int changed = 0;
+        int checked = 0;
+        int skipped = 0;
+        for (Realm realm : Realm.values()) {
+            LeaderboardRefreshStats stats = refreshLeaderboards(realm);
+            changed += stats.changed();
+            checked += stats.checked();
+            skipped += stats.skipped();
+        }
+        return new LeaderboardRefreshStats(changed, checked, skipped);
+    }
+
+    private LeaderboardRefreshStats refreshLeaderboards(Realm realm) {
+        List<LeaderboardMetadata> saved = leaderboardRepository.getAllLeaderboardMetadata(realm);
+        List<LeaderboardMetadata> refreshed = new ArrayList<>();
+        int changed = 0;
+        int skipped = 0;
+        for (LeaderboardMetadata previous : saved) {
+            Optional<LeaderboardMetadata> current = apiAdapter.findRankedLeaderboard(previous.leaderboardId(), realm);
+            if (current.isEmpty()) {
+                log.warn("Leaderboard {} in realm {} is unranked or unavailable; retaining saved stars",
+                        keyFor(previous), realm);
+                skipped++;
+                continue;
+            }
+            LeaderboardMetadata metadata = current.orElseThrow();
+            if (!keyFor(previous).equals(keyFor(metadata))) {
+                throw new IllegalStateException("ScoreSaber returned mismatched metadata for " + keyFor(previous));
+            }
+            if (Double.compare(previous.stars(), metadata.stars()) != 0) {
+                changed++;
+            }
+            refreshed.add(metadata);
+        }
+        leaderboardRepository.updateLeaderboard(refreshed, realm);
+        return new LeaderboardRefreshStats(changed, refreshed.size(), skipped);
     }
 
     /**
@@ -200,5 +255,8 @@ public class ScoreService {
     }
 
     private record LeaderboardKey(long leaderboardId, String songHash) {
+    }
+
+    private record LeaderboardRefreshStats(int changed, int checked, int skipped) {
     }
 }

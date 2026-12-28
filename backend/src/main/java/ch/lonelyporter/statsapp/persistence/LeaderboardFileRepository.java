@@ -27,8 +27,13 @@ public class LeaderboardFileRepository implements LeaderboardRepository {
     }
 
     @Override
+    public synchronized List<LeaderboardMetadata> getAllLeaderboardMetadata(Realm realm) {
+        return new ArrayList<>(readLeaderboards(leaderboardFile(realm)).values());
+    }
+
+    @Override
     public synchronized void updateLeaderboard(List<LeaderboardMetadata> metadata, Realm realm) {
-        Path file = Path.of(properties.storagePath()).resolve("realms").resolve(realm.getFileName() + ".json");
+        Path file = leaderboardFile(realm);
         Map<LeaderboardKey, LeaderboardMetadata> existing = readLeaderboards(file);
         Map<LeaderboardKey, LeaderboardMetadata> updated = new LinkedHashMap<>(existing);
         for (LeaderboardMetadata entry : metadata) {
@@ -39,6 +44,10 @@ public class LeaderboardFileRepository implements LeaderboardRepository {
         if (!updated.equals(existing)) {
             writeLeaderboards(file, new ArrayList<>(updated.values()));
         }
+    }
+
+    private Path leaderboardFile(Realm realm) {
+        return Path.of(properties.storagePath()).resolve("realms").resolve(realm.getFileName() + ".json");
     }
 
     private void writeLeaderboards(Path file, List<LeaderboardMetadata> updated) {

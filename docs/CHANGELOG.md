@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file.
 ### Added
 
 - Add a separate scores-only update API returning added-score counts by player ID.
+- Prepare a full-update path that refreshes saved leaderboards through the new repository before adding new scores.
 
 ## [2.7.4] - 2026-12-20
 

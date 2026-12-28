@@ -270,6 +270,35 @@ class ScoreFileRepositoryFormatTest {
         assertThat(reloaded.loadScores("player-1", Realm.PPV3)).extracting(Score::stars).containsExactly(9.0);
     }
 
+    @Test
+    void newFullUpdatePersistsRefreshedLeaderboardsAndNewScores() {
+        ScoreFileRepository repository = createRepository();
+        ScoreRecord oldDefault = scoreRecord(1, FIRST_DATE, 80, 5);
+        ScoreRecord oldPpv3 = scoreRecord(1, FIRST_DATE, 80, 6);
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(oldDefault), Realm.PPV3, List.of(oldPpv3)), "player-1");
+        var leaderboards = new LeaderboardFileRepository(new ObjectMapper(), new ScoresProperties(tempDir.toString()));
+        ScoresaberApiAdapter api = mock(ScoresaberApiAdapter.class);
+        ScoreRecord newDefault = scoreRecord(2, FIRST_DATE.plusDays(1), 90, 8);
+        ScoreRecord newPpv3 = scoreRecord(2, FIRST_DATE.plusDays(1), 90, 9);
+        when(api.findRankedLeaderboard(1, Realm.DEFAULT))
+                .thenReturn(Optional.of(scoreRecord(1, FIRST_DATE, 80, 7).leaderboard()));
+        when(api.findRankedLeaderboard(1, Realm.PPV3))
+                .thenReturn(Optional.of(scoreRecord(1, FIRST_DATE, 80, 8).leaderboard()));
+        when(api.loadScores("player-1", FIRST_DATE, Realm.DEFAULT)).thenReturn(List.of(newDefault));
+        when(api.loadScores("player-1", FIRST_DATE, Realm.PPV3)).thenReturn(List.of(newPpv3));
+
+        var summary = new ScoreService(repository, api, leaderboards)
+                .updateAllScores(List.of(new Player("player-1", "Player", "CH", 1)));
+
+        assertThat(summary.leaderboardsChanged()).isEqualTo(2);
+        assertThat(summary.leaderboardsChecked()).isEqualTo(2);
+        assertThat(summary.players().getFirst().scoresAdded()).isEqualTo(1);
+        ScoreFileRepository reloaded = createRepository();
+        reloaded.readScores();
+        assertThat(reloaded.loadScores("player-1", Realm.DEFAULT)).extracting(Score::stars).containsExactly(7.0, 8.0);
+        assertThat(reloaded.loadScores("player-1", Realm.PPV3)).extracting(Score::stars).containsExactly(8.0, 9.0);
+    }
+
     private ScoreFileRepository createRepository() {
         return new ScoreFileRepository(new ObjectMapper(), new ScoresProperties(tempDir.toString()));
     }
