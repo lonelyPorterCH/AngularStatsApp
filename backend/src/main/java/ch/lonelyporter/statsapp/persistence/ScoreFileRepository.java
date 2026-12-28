@@ -37,9 +37,6 @@ public class ScoreFileRepository implements ScoreRepository {
     void readScores() {
         Path directory = storageDirectory();
         ensureDirectoryExists(directory);
-        if (Files.exists(directory.resolve("leaderboards.json"))) {
-            throw new IllegalStateException("Move leaderboards.json to realms\\Default.json before starting StatsApp");
-        }
         Set<LeaderboardKey> knownLeaderboards = knownLeaderboardKeys();
         try (Stream<Path> paths = Files.list(directory)) {
             paths.filter(path -> path.toString().endsWith(JSON)

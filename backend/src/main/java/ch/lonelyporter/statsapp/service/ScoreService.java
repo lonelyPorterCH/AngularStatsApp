@@ -168,10 +168,8 @@ public class ScoreService {
         }
     }
 
-    private ScoreUpdateSummary refreshMissingLeaderboards(List<LeaderboardMetadata> saved,
-                                                          Map<LeaderboardKey, LeaderboardMetadata> updated,
-                                                          Set<LeaderboardKey> refreshed, Realm realm,
-                                                          ScoreUpdateSummary summary) {
+    private ScoreUpdateSummary refreshMissingLeaderboards(List<LeaderboardMetadata> saved, Map<LeaderboardKey,
+            LeaderboardMetadata> updated, Set<LeaderboardKey> refreshed, Realm realm, ScoreUpdateSummary summary) {
         for (LeaderboardMetadata previous : saved) {
             LeaderboardKey key = keyFor(previous);
             if (!refreshed.contains(key)) {
