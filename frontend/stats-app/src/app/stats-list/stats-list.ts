@@ -115,7 +115,11 @@ export class StatsList implements OnInit {
   }
 
   addGroup(): void {
-    const id = crypto.randomUUID();
+    let id: string;
+    do {
+      id = Array.from(crypto.getRandomValues(new Uint32Array(4)),
+        value => value.toString(16).padStart(8, '0')).join('');
+    } while (this.layout()?.groups.some(group => group.id === id));
     this.updateLayout(layout => layout.groups.push({id, title: 'New group', charts: []}));
     afterNextRender({
       write: () => this.groupSections.find(section => section.nativeElement.dataset['groupId'] === id)

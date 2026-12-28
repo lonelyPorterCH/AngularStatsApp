@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.9] - 2026-12-28
+
+### Fixed
+
+- Allow adding dashboard groups when accessing the app over LAN HTTP.
+
 ## [2.7.8] - 2026-12-28
 
 ### Added

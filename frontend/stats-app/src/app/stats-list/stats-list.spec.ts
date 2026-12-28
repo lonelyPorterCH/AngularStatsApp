@@ -111,7 +111,7 @@ describe('StatsList layout editing', () => {
       expect(fixture.componentInstance.layout()).toEqual(original);
     });
 
-    it('scrolls to the newly rendered group when Add group is clicked', async () => {
+    it('adds and scrolls to a group when randomUUID is unavailable', async () => {
       await TestBed.configureTestingModule({
         imports: [StatsList],
         providers: [
@@ -126,6 +126,9 @@ describe('StatsList layout editing', () => {
       fixture.componentInstance.startEditing();
       fixture.detectChanges();
       const scroll = vi.fn();
+      const uuid = vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation(() => {
+        throw new Error('randomUUID is unavailable on an insecure origin');
+      });
       const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
       Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {configurable: true, value: scroll});
       try {
@@ -136,10 +139,12 @@ describe('StatsList layout editing', () => {
         await fixture.whenStable();
         const sections = fixture.nativeElement.querySelectorAll('.dashboard-group') as NodeListOf<HTMLElement>;
         expect(sections).toHaveLength(2);
+        expect(fixture.componentInstance.layout()?.groups[1].id).toMatch(/^[a-f0-9]{32}$/);
         expect(scroll).toHaveBeenCalledOnce();
         expect(scroll).toHaveBeenCalledWith({block: 'start'});
         expect(scroll.mock.instances[0]).toBe(sections[1]);
       } finally {
+        uuid.mockRestore();
         if (descriptor) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', descriptor);
         else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
       }
