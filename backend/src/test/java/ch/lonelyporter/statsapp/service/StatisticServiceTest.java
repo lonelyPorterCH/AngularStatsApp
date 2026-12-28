@@ -29,9 +29,10 @@ class StatisticServiceTest {
     private StatisticService service;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         StorageProperties props = new StorageProperties();
         props.setStoragePath(tempDir.toString());
+        Files.createDirectory(tempDir.resolve("active"));
         repository = new StatisticRepository(props, new ObjectMapper());
         service = new StatisticService(
                 repository,
@@ -135,12 +136,12 @@ class StatisticServiceTest {
         imported.getDatasets().getFirst().setPercentageTarget(0.0);
         assertThatThrownBy(() -> service.createStatistic(imported))
                 .isInstanceOf(ch.lonelyporter.statsapp.exception.InvalidDataPointException.class);
-        assertThat(Files.exists(tempDir.resolve("imported.json"))).isFalse();
+        assertThat(Files.exists(tempDir.resolve("active").resolve("imported.json"))).isFalse();
     }
 
     @Test
     void legacyDatasetsDefaultToTarget100AndArchivedTargetsCannotBeChanged() throws Exception {
-        Files.writeString(tempDir.resolve("legacy.json"), """
+        Files.writeString(tempDir.resolve("active").resolve("legacy.json"), """
                 {"id":"legacy","reverse":false,"datasets":[{"label":"Series","index":0,"filled":false,
                 "dataPoints":[{"x":"2026-11-16","y":"6"}]}]}
                 """);
@@ -187,7 +188,7 @@ class StatisticServiceTest {
     @Test
     void datasetMutationsRejectUnknownLabelsWithoutSaving() throws Exception {
         repository.save(createStatistic("chart", "Chart"));
-        Path statisticFile = tempDir.resolve("chart.json");
+        Path statisticFile = tempDir.resolve("active").resolve("chart.json");
         String originalJson = Files.readString(statisticFile);
         List<Runnable> mutations = getMutations();
 
@@ -243,7 +244,7 @@ class StatisticServiceTest {
 
     @Test
     void smoothingWindowDefaultsToSevenAndPersistsIndependently() throws Exception {
-        Files.writeString(tempDir.resolve("legacy.json"), """
+        Files.writeString(tempDir.resolve("active").resolve("legacy.json"), """
                 {"id":"legacy","reverse":false,"datasets":[{"label":"Series","dataPoints":[]},{"label":"Other","dataPoints":[]}]}
                 """);
         assertThat(repository.findById("legacy").getDatasets().getFirst().getSmoothingWindow()).isEqualTo(7);
@@ -261,7 +262,7 @@ class StatisticServiceTest {
 
     @Test
     void gapFillingDefaultsOffAndPersistsWithoutAddingMeasurements() throws Exception {
-        Files.writeString(tempDir.resolve("legacy.json"), """
+        Files.writeString(tempDir.resolve("active").resolve("legacy.json"), """
                 {"id":"legacy","reverse":false,"datasets":[{"label":"Series","dataPoints":[
                 {"x":"2026-10-01","y":"10"},{"x":"2026-10-08","y":"24"}]},{"label":"Other","dataPoints":[]}]}
                 """);
@@ -306,7 +307,7 @@ class StatisticServiceTest {
     @Test
     void newSettingsDefaultForMissingAndNullPropertiesAndRejectArchivedChanges() throws Exception {
         for (String properties : List.of("", ",\"effortComparison\":null,\"yAxisFormat\":null")) {
-            Files.writeString(tempDir.resolve("legacy.json"),
+            Files.writeString(tempDir.resolve("active").resolve("legacy.json"),
                     "{\"id\":\"legacy\",\"title\":\"Legacy\",\"reverse\":false,\"datasets\":[]" + properties + "}");
             assertThat(repository.findById("legacy").isEffortComparison()).isFalse();
             assertThat(repository.findById("legacy").getYAxisFormat()).isEqualTo("number");
@@ -324,21 +325,21 @@ class StatisticServiceTest {
     void paceValidationRejectsInvalidSettingsAndMeasurementsWithoutSaving() throws Exception {
         Statistic runs = createStatistic("runs", "Runs");
         repository.save(runs);
-        String original = Files.readString(tempDir.resolve("runs.json"));
+        String original = Files.readString(tempDir.resolve("active").resolve("runs.json"));
         for (String format : new String[]{null, "duration", ""}) {
             assertThatThrownBy(() -> service.setYAxisFormat("runs", format))
                     .isInstanceOf(ch.lonelyporter.statsapp.exception.InvalidDataPointException.class);
-            assertThat(Files.readString(tempDir.resolve("runs.json"))).isEqualTo(original);
+            assertThat(Files.readString(tempDir.resolve("active").resolve("runs.json"))).isEqualTo(original);
         }
         service.setYAxisFormat("runs", "pace");
         for (String value : List.of("4.59", "5.1", "5:09", "5:1", "5", "0.00")) {
             service.addDataPoint("runs", "Series", new Statistic.DataPoint("2026-11-01", value));
         }
-        String valid = Files.readString(tempDir.resolve("runs.json"));
+        String valid = Files.readString(tempDir.resolve("active").resolve("runs.json"));
         for (String value : List.of("5.60", "5:60", "5.123", "-1", "NaN", "invalid")) {
             assertThatThrownBy(() -> service.addDataPoint("runs", "Series", new Statistic.DataPoint("2026-11-02", value)))
                     .isInstanceOf(ch.lonelyporter.statsapp.exception.InvalidDataPointException.class);
-            assertThat(Files.readString(tempDir.resolve("runs.json"))).isEqualTo(valid);
+            assertThat(Files.readString(tempDir.resolve("active").resolve("runs.json"))).isEqualTo(valid);
         }
         Statistic invalid = createStatistic("invalid", "Invalid");
         invalid.getDatasets().getFirst().getDataPoints().add(new Statistic.DataPoint("2026-11-01", "5.99"));
@@ -350,7 +351,7 @@ class StatisticServiceTest {
         invalid.setId("new-invalid");
         assertThatThrownBy(() -> service.createStatistic(invalid))
                 .isInstanceOf(ch.lonelyporter.statsapp.exception.InvalidDataPointException.class);
-        assertThat(tempDir.resolve("new-invalid.json")).doesNotExist();
+        assertThat(tempDir.resolve("active").resolve("new-invalid.json")).doesNotExist();
     }
 
     @Test
@@ -365,7 +366,7 @@ class StatisticServiceTest {
 
     @Test
     void missingSmoothingPropertyDefaultsToOff() throws Exception {
-        Files.writeString(tempDir.resolve("legacy.json"), """
+        Files.writeString(tempDir.resolve("active").resolve("legacy.json"), """
                 {"id":"legacy","title":"Legacy","reverse":false,"datasets":[{"label":"Series"}]}
                 """);
         assertThat(repository.findById("legacy").getDatasets().getFirst().isSmoothing()).isFalse();
@@ -461,7 +462,7 @@ class StatisticServiceTest {
         service.createStatistic(statistic);
         assertThat(repository.findById("new-chart").isStacked()).isTrue();
         for (String property : List.of("", ",\"stacked\":null")) {
-            Files.writeString(tempDir.resolve("legacy.json"), "{\"id\":\"legacy\",\"reverse\":false,\"datasets\":[]" + property + "}");
+            Files.writeString(tempDir.resolve("active").resolve("legacy.json"), "{\"id\":\"legacy\",\"reverse\":false,\"datasets\":[]" + property + "}");
             assertThat(repository.findById("legacy").isStacked()).isFalse();
         }
     }
@@ -479,7 +480,7 @@ class StatisticServiceTest {
         Statistic loaded = service.getStatisticById("chart");
         assertThat(loaded.getYAxisMin()).isEqualTo(-100.5);
         assertThat(loaded.getYAxisMax()).isEqualTo(0.0);
-        assertThat(Files.readString(tempDir.resolve("chart.json")))
+        assertThat(Files.readString(tempDir.resolve("active").resolve("chart.json")))
                 .contains("\"yAxisMin\"", "\"yAxisMax\"");
         assertThat(loaded.isReverse()).isTrue();
         assertThat(loaded.getDatasets().getFirst().isSmoothing()).isTrue();
@@ -526,7 +527,7 @@ class StatisticServiceTest {
 
     @Test
     void yAxisBoundsRejectArchivedAndMissingChartsAndLegacyFilesHaveNoBounds() throws Exception {
-        Files.writeString(tempDir.resolve("legacy.json"),
+        Files.writeString(tempDir.resolve("active").resolve("legacy.json"),
                 "{\"id\":\"legacy\",\"reverse\":false,\"datasets\":[]}");
         assertThat(repository.findById("legacy").getYAxisMin()).isNull();
         assertThat(repository.findById("legacy").getYAxisMax()).isNull();

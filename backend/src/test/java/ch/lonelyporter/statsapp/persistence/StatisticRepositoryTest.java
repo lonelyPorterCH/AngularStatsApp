@@ -23,10 +23,11 @@ class StatisticRepositoryTest {
     private StatisticRepository repository;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         StorageProperties props = new StorageProperties();
         props.setStoragePath(tempDir.toString());
         repository = new StatisticRepository(props, new ObjectMapper());
+        Files.createDirectory(tempDir.resolve("active"));
     }
 
     private static Statistic createStatisticWithUnsortedDataset() {
@@ -109,7 +110,7 @@ class StatisticRepositoryTest {
 
         repository.save(statistic);
 
-        Path expectedFile = tempDir.resolve("test-chart.json");
+        Path expectedFile = tempDir.resolve("active").resolve("test-chart.json");
         assertThat(expectedFile).exists();
     }
 
@@ -137,14 +138,14 @@ class StatisticRepositoryTest {
         repository.save(statistic);
         repository.toggleArchive("test-chart");
 
-        assertThat(tempDir.resolve("test-chart.json")).doesNotExist();
-        assertThat(tempDir.resolve("archived/test-chart.json")).exists();
+        assertThat(tempDir.resolve("active").resolve("test-chart.json")).doesNotExist();
+        assertThat(tempDir.resolve("archived").resolve("test-chart.json")).exists();
         assertThat(repository.isArchived("test-chart")).isTrue();
 
         repository.toggleArchive("test-chart");
 
-        assertThat(tempDir.resolve("test-chart.json")).exists();
-        assertThat(tempDir.resolve("archived/test-chart.json")).doesNotExist();
+        assertThat(tempDir.resolve("active").resolve("test-chart.json")).exists();
+        assertThat(tempDir.resolve("archived").resolve("test-chart.json")).doesNotExist();
         assertThat(repository.isArchived("test-chart")).isFalse();
     }
 
@@ -239,7 +240,7 @@ class StatisticRepositoryTest {
                   ]
                 }
                 """;
-        Files.writeString(tempDir.resolve("legacy-chart.json"), json);
+        Files.writeString(tempDir.resolve("active").resolve("legacy-chart.json"), json);
 
         Statistic loaded = repository.findById("legacy-chart");
 
@@ -259,7 +260,7 @@ class StatisticRepositoryTest {
                   "datasets": []
                 }
                 """;
-        Files.writeString(tempDir.resolve("legacy-scale-chart.json"), json);
+        Files.writeString(tempDir.resolve("active").resolve("legacy-scale-chart.json"), json);
 
         Statistic loaded = repository.findById("legacy-scale-chart");
 
@@ -308,7 +309,7 @@ class StatisticRepositoryTest {
     @Test
     void missingOrNullChartTypeDefaultsToLine() throws Exception {
         for (String property : List.of("", ",\"chartType\":null")) {
-            Files.writeString(tempDir.resolve("legacy.json"),
+            Files.writeString(tempDir.resolve("active").resolve("legacy.json"),
                     "{\"id\":\"legacy\",\"reverse\":false,\"datasets\":[]" + property + "}");
             assertThat(repository.findById("legacy").getChartType()).isEqualTo("line");
         }

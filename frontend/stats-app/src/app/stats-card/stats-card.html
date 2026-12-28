@@ -3,5 +3,9 @@
   <div class="chart-wrapper">
     <app-chart [stat]="stat!"></app-chart>
   </div>
-  <button [routerLink]="detailsDisabled ? null : ['/stats', stat?.id]" [disabled]="detailsDisabled" matButton="text">View Details</button>
+  @if (detailsDisabled) {
+    <ng-content select="[card-action]"></ng-content>
+  } @else {
+    <button [routerLink]="['/stats', stat?.id]" matButton="text">View Details</button>
+  }
 </div>

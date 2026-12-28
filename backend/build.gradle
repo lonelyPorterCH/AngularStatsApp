@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'ch.lonelyporter'
-version = '2.7.6-SNAPSHOT'
+version = '2.7.7-SNAPSHOT'
 description = 'StatsApp'
 
 java {

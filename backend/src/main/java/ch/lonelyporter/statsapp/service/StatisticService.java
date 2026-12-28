@@ -63,10 +63,12 @@ public class StatisticService {
     }
 
     /**
-     * Archives a statistic by its id
+     * Toggles a statistic's archive state and removes its placement when archiving.
      */
     public void toggleArchive(String id) {
-        repository.toggleArchive(id);
+        if (repository.toggleArchive(id)) {
+            layoutService.removeStatistic(id);
+        }
     }
 
     /**

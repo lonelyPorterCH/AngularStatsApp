@@ -93,7 +93,7 @@ public class StatisticRepository {
         return archivedExists;
     }
 
-    public void toggleArchive(String id) {
+    public boolean toggleArchive(String id) {
         try {
             Path activeFile = activeFile(id);
             Path archivedFile = archivedFile(id);
@@ -110,8 +110,10 @@ public class StatisticRepository {
 
             if (activeExists) {
                 moveStatistic(activeFile, archivedFile);
+                return true;
             } else {
                 moveStatistic(archivedFile, activeFile);
+                return false;
             }
         } catch (IOException e) {
             throw new StatisticStorageException("Failed to toggle archive state for statistic: " + id, e);
@@ -157,8 +159,7 @@ public class StatisticRepository {
     }
 
     private boolean isJsonFile(Path path) {
-        return path.toString().endsWith(JSON_FILE_ENDING)
-                && !path.getFileName().toString().equalsIgnoreCase("layout.json");
+        return path.toString().endsWith(JSON_FILE_ENDING);
     }
 
     private void validateCreateId(String id) {
@@ -177,11 +178,11 @@ public class StatisticRepository {
     }
 
     private Path activeFolder() {
-        return Paths.get(storageProperties.getStoragePath());
+        return Paths.get(storageProperties.getStoragePath()).resolve("active");
     }
 
     private Path archivedFolder() {
-        return activeFolder().resolve(ARCHIVED_FOLDER);
+        return Paths.get(storageProperties.getStoragePath()).resolve(ARCHIVED_FOLDER);
     }
 
     private Path activeFile(String id) {

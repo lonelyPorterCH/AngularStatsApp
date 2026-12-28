@@ -1,4 +1,4 @@
-import {Component, computed, OnInit, signal} from '@angular/core';
+import {afterNextRender, Component, computed, ElementRef, Injector, OnInit, QueryList, signal, ViewChildren} from '@angular/core';
 import {NgTemplateOutlet} from '@angular/common';
 import {forkJoin} from 'rxjs';
 import {StatsCard} from '../stats-card/stats-card';
@@ -9,13 +9,15 @@ import {
 } from '../models/dashboard-layout';
 import {MatButton} from '@angular/material/button';
 import {MatIcon} from '@angular/material/icon';
+import {MatMenu, MatMenuItem, MatMenuTrigger} from '@angular/material/menu';
 import {RouterLink} from '@angular/router';
 import {ScorePreview} from '../score-preview/score-preview';
 import {HarvestPreview} from '../harvest-preview/harvest-preview';
 
 @Component({
   selector: 'app-stats-list',
-  imports: [NgTemplateOutlet, StatsCard, MatButton, MatIcon, RouterLink, ScorePreview, HarvestPreview],
+  imports: [NgTemplateOutlet, StatsCard, MatButton, MatIcon, MatMenu, MatMenuItem, MatMenuTrigger,
+    RouterLink, ScorePreview, HarvestPreview],
   templateUrl: './stats-list.html',
   styleUrl: './stats-list.scss',
 })
@@ -29,12 +31,13 @@ export class StatsList implements OnInit {
   resizePreview = signal<{groupId: string | null; chart: ChartPlacement; charts: ChartPlacement[]} | null>(null);
   placementPreview = computed(() => this.resizePreview() ?? this.dragPreview());
   liveChart = signal<{id: string; width: number; height: number; left?: number; top?: number} | null>(null);
+  @ViewChildren('groupSection', {read: ElementRef}) private groupSections!: QueryList<ElementRef<HTMLElement>>;
   private savedLayout: DashboardLayout | null = null;
   private dragging: {chart: ChartPlacement; sourceId: string | null; offsetX: number; offsetY: number} | null = null;
   private resize: {id: string; groupId: string | null; startX: number; startY: number;
     width: number; height: number; columnStep: number} | null = null;
 
-  constructor(private readonly statService: StatService) {
+  constructor(private readonly statService: StatService, private readonly injector: Injector) {
   }
 
   ngOnInit(): void {
@@ -112,7 +115,12 @@ export class StatsList implements OnInit {
   }
 
   addGroup(): void {
-    this.updateLayout(layout => layout.groups.push({id: crypto.randomUUID(), title: 'New group', charts: []}));
+    const id = crypto.randomUUID();
+    this.updateLayout(layout => layout.groups.push({id, title: 'New group', charts: []}));
+    afterNextRender({
+      write: () => this.groupSections.find(section => section.nativeElement.dataset['groupId'] === id)
+        ?.nativeElement.scrollIntoView({block: 'start'})
+    }, {injector: this.injector});
   }
 
   renameGroup(id: string, value: string): void {
@@ -131,6 +139,18 @@ export class StatsList implements OnInit {
         layout.charts.push({...chart, y: chart.y + y});
       }
       layout.groups = layout.groups.filter(item => item.id !== id);
+    });
+  }
+
+  moveChartToGroup(statisticId: string, sourceId: string | null, targetId: string): void {
+    if (!this.editing() || this.saving() || sourceId === targetId) return;
+    this.updateLayout(layout => {
+      const source = this.gridCharts(layout, sourceId);
+      const target = this.gridCharts(layout, targetId);
+      const chart = source?.find(item => item.statisticId === statisticId);
+      if (!source || !target || !chart) return;
+      this.setGridCharts(layout, sourceId, source.filter(item => item.statisticId !== statisticId));
+      target.push({...chart, x: 0, y: Math.max(0, ...target.map(item => item.y + item.height))});
     });
   }
 

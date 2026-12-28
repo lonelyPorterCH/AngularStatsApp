@@ -3,7 +3,7 @@ import {StatsList} from './stats-list';
 import {StatService} from '../services/stat-service';
 import {DashboardLayout} from '../models/dashboard-layout';
 import {Stat} from '../models/stat';
-import {Component, input} from '@angular/core';
+import {Component, Injector, input} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {provideRouter, RouterLink} from '@angular/router';
 import {By} from '@angular/platform-browser';
@@ -28,12 +28,12 @@ describe('StatsList layout editing', () => {
       {id: 'group', title: 'Group', charts: [{statisticId: 'one', x: 6, y: 0, width: 6, height: 4}]}
     ]};
     service = {getStats: () => of([stat]), getLayout: () => of(structuredClone(original)), saveLayout: () => of(undefined)};
-    component = new StatsList(service as StatService);
+    component = new StatsList(service as StatService, Injector.create({providers: []}));
     component.ngOnInit();
   });
 
   describe('dashboard details navigation while editing', () => {
-    it('disables all details links during editing and restores them after cancel or save', async () => {
+    it('replaces chart details during editing and restores navigation after cancel or save', async () => {
       const stat: Stat = {id: 'one', title: 'One', xAxisName: '', yAxisName: '', reverse: false, datasets: []};
       await TestBed.configureTestingModule({
         imports: [StatsList],
@@ -53,11 +53,14 @@ describe('StatsList layout editing', () => {
       const details = () => fixture.debugElement.queryAll(By.directive(RouterLink))
         .filter(element => element.nativeElement.textContent.trim() === 'View Details');
       const assertDisabled = (disabled: boolean) => {
-        expect(details()).toHaveLength(3);
+        expect(details()).toHaveLength(disabled ? 2 : 3);
         for (const element of details()) {
           expect((element.nativeElement as HTMLButtonElement).disabled).toBe(disabled);
           expect(element.injector.get(RouterLink).urlTree === null).toBe(disabled);
         }
+        const move = fixture.nativeElement.querySelector('app-stats-card button[card-action]') as HTMLButtonElement | null;
+        expect(move !== null).toBe(disabled);
+        if (move) expect(move.disabled).toBe(true);
       };
       assertDisabled(false);
       fixture.componentInstance.startEditing();
@@ -73,6 +76,92 @@ describe('StatsList layout editing', () => {
       fixture.detectChanges();
       assertDisabled(false);
     });
+
+    it('moves a chart through the group menu and cancels the edit', async () => {
+      original.groups.push({id: 'second', title: 'New group', charts: []});
+      await TestBed.configureTestingModule({
+        imports: [StatsList],
+        providers: [
+          provideRouter([]),
+          {provide: StatService, useValue: {
+            getStats: () => of([stat]),
+            getLayout: () => of(structuredClone(original)),
+            saveLayout: () => of(undefined)
+          }},
+          {provide: ScoreService, useValue: {getPlayers: () => of([])}},
+          {provide: HarvestService, useValue: {getSeason: () => of({plantTotals: []})}}
+        ]
+      }).overrideComponent(StatsCard, {remove: {imports: [ChartComponent]}, add: {imports: [ChartStub]}}).compileComponents();
+      const fixture = TestBed.createComponent(StatsList);
+      await fixture.whenStable();
+      fixture.componentInstance.startEditing();
+      fixture.detectChanges();
+
+      const button = fixture.nativeElement.querySelector('app-stats-card button[card-action]') as HTMLButtonElement;
+      expect(button.disabled).toBe(false);
+      button.click();
+      fixture.detectChanges();
+      const menuItems = Array.from(document.querySelectorAll<HTMLButtonElement>('.mat-mdc-menu-item'));
+      expect(menuItems.map(item => item.textContent?.trim())).toEqual(['New group']);
+      menuItems[0].click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.layout()?.groups[0].charts).toEqual([]);
+      expect(fixture.componentInstance.layout()?.groups[1].charts[0]).toMatchObject({statisticId: 'one'});
+      fixture.componentInstance.cancelEditing();
+      expect(fixture.componentInstance.layout()).toEqual(original);
+    });
+
+    it('scrolls to the newly rendered group when Add group is clicked', async () => {
+      await TestBed.configureTestingModule({
+        imports: [StatsList],
+        providers: [
+          provideRouter([]),
+          {provide: StatService, useValue: service},
+          {provide: ScoreService, useValue: {getPlayers: () => of([])}},
+          {provide: HarvestService, useValue: {getSeason: () => of({plantTotals: []})}}
+        ]
+      }).overrideComponent(StatsCard, {remove: {imports: [ChartComponent]}, add: {imports: [ChartStub]}}).compileComponents();
+      const fixture = TestBed.createComponent(StatsList);
+      await fixture.whenStable();
+      fixture.componentInstance.startEditing();
+      fixture.detectChanges();
+      const scroll = vi.fn();
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {configurable: true, value: scroll});
+      try {
+        const button = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+          .find(item => item.textContent?.trim() === 'Add group')!;
+        button.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const sections = fixture.nativeElement.querySelectorAll('.dashboard-group') as NodeListOf<HTMLElement>;
+        expect(sections).toHaveLength(2);
+        expect(scroll).toHaveBeenCalledOnce();
+        expect(scroll).toHaveBeenCalledWith({block: 'start'});
+        expect(scroll.mock.instances[0]).toBe(sections[1]);
+      } finally {
+        if (descriptor) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', descriptor);
+        else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+      }
+    });
+  });
+
+  it('moves a chart below existing group charts without resizing and saves the edit', () => {
+    original.charts.push({statisticId: 'moving', x: 4, y: 1, width: 8, height: 5});
+    component.layout.set(structuredClone(original));
+    let saved: DashboardLayout | undefined;
+    service.saveLayout = layout => { saved = structuredClone(layout); return of(undefined); };
+    component.startEditing();
+
+    component.moveChartToGroup('moving', null, 'group');
+    expect(component.layout()?.charts).toEqual([]);
+    expect(component.layout()?.groups[0].charts).toEqual([
+      {statisticId: 'one', x: 6, y: 0, width: 6, height: 4},
+      {statisticId: 'moving', x: 0, y: 4, width: 8, height: 5}
+    ]);
+    component.save();
+    expect(saved).toEqual(component.layout());
+    expect(component.editing()).toBe(false);
   });
 
   it('moves charts to ungrouped when deleting a group and can cancel the edit', () => {
@@ -219,7 +308,7 @@ describe('StatsList layout editing', () => {
     original.groups[0].charts = [];
     const saved: DashboardLayout[] = [];
     service.saveLayout = layout => { saved.push(structuredClone(layout)); return of(undefined); };
-    component = new StatsList(service as StatService);
+    component = new StatsList(service as StatService, Injector.create({providers: []}));
     component.ngOnInit();
     expect(saved[0].charts[0]).toMatchObject({statisticId: 'one', x: 0, y: 0});
     expect(component.layout()).toEqual(saved[0]);

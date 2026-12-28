@@ -95,15 +95,52 @@ class LayoutServiceTest {
     }
 
     @Test
-    void deletingAStatisticRemovesItsPlacementButArchivingKeepsIt() {
+    void archivingRemovesGroupedPlacementAndRestoringKeepsOtherPlacements() {
+        var chart = new ch.lonelyporter.statsapp.web.model.Statistic();
+        chart.setId("chart");
+        statistics.create(chart);
+        var other = new DashboardLayout.Chart("other", 0, 0, 6, 4);
+        var grouped = new DashboardLayout.Chart("chart", 0, 0, 6, 4);
+        service.save(new DashboardLayout(List.of(other),
+                List.of(new DashboardLayout.Group("group", "Group", List.of(grouped)))));
+        StatisticService statisticService = new StatisticService(statistics, service, new StatisticValidator());
+
+        statisticService.toggleArchive("chart");
+        assertThat(statistics.isArchived("chart")).isTrue();
+        assertThat(service.load().charts()).containsExactly(other);
+        assertThat(service.load().groups().getFirst().charts()).isEmpty();
+
+        statisticService.toggleArchive("chart");
+        assertThat(statistics.isArchived("chart")).isFalse();
+        assertThat(service.load().charts()).containsExactly(other);
+        assertThat(service.load().groups().getFirst().charts()).isEmpty();
+    }
+
+    @Test
+    void archivingRemovesUngroupedPlacementAndMissingStatisticsDoNotChangeLayout() {
+        var chart = new ch.lonelyporter.statsapp.web.model.Statistic();
+        chart.setId("chart");
+        statistics.create(chart);
+        var layout = layout(List.of(new DashboardLayout.Chart("chart", 0, 0, 6, 4)));
+        service.save(layout);
+        StatisticService statisticService = new StatisticService(statistics, service, new StatisticValidator());
+
+        assertThatThrownBy(() -> statisticService.toggleArchive("missing"))
+                .isInstanceOf(ch.lonelyporter.statsapp.exception.StatisticNotFoundException.class);
+        assertThat(service.load()).isEqualTo(layout);
+        statisticService.toggleArchive("chart");
+        assertThat(service.load().charts()).isEmpty();
+    }
+
+    @Test
+    void deletingAStatisticRemovesItsPlacement() {
         var chart = new ch.lonelyporter.statsapp.web.model.Statistic();
         chart.setId("chart");
         statistics.create(chart);
         service.save(layout(List.of(new DashboardLayout.Chart("chart", 0, 0, 6, 4))));
-        StatisticService statisticService = new StatisticService(statistics, service, new StatisticValidator());
-        statisticService.toggleArchive("chart");
-        assertThat(service.load().charts()).hasSize(1);
-        statisticService.deleteStatisticById("chart");
+
+        new StatisticService(statistics, service, new StatisticValidator()).deleteStatisticById("chart");
+
         assertThat(service.load().charts()).isEmpty();
     }
 

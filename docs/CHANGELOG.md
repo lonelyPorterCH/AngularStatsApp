@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.7] - 2026-12-28
+
+### Added
+
+- Move charts to an existing group using a button while editing the dashboard layout.
+- Scroll to a newly added dashboard group.
+
+### Changed
+
+- Store active statistics in the `statistics/active` folder; move existing active statistic JSON files there before upgrading. Keep `layout.json` and the `archived` folder in `statistics`.
+- Remove a statistic's dashboard placement when it is archived; restoring it does not restore its former placement.
+
 ## [2.7.6] - 2026-12-28
 
 ### Changed

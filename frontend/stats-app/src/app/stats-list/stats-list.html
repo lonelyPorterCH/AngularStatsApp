@@ -27,7 +27,7 @@
                   [ngTemplateOutletContext]="{$implicit: dashboard.charts, groupId: null}"></ng-container>
   </div>
   @for (group of dashboard.groups; track group.id) {
-    <section class="dashboard-group">
+    <section #groupSection class="dashboard-group" [attr.data-group-id]="group.id">
       <div class="group-heading">
         @if (editing()) {
           <label>Group name <input #groupName [value]="group.title" (input)="renameGroup(group.id, groupName.value)" [disabled]="saving()"></label>
@@ -61,7 +61,18 @@
                    (dragstart)="dragStart($event, groupId, chart)" (drag)="moveChart($event)" (dragend)="dragEnd()"
                    [attr.aria-label]="'Drag ' + statFor(chart.statisticId).title" title="Drag to move"></div>
             }
-            <app-stats-card [stat]="statFor(chart.statisticId)" [detailsDisabled]="editing()"></app-stats-card>
+            <app-stats-card [stat]="statFor(chart.statisticId)" [detailsDisabled]="editing()">
+              <button card-action matButton="text" [matMenuTriggerFor]="groupMenu"
+                      [disabled]="saving() || (layout()?.groups?.length ?? 0) <= (groupId === null ? 0 : 1)"
+                      [attr.aria-label]="'Move ' + statFor(chart.statisticId).title + ' to group'">Move to group</button>
+              <mat-menu card-action #groupMenu="matMenu">
+                @for (group of layout()?.groups ?? []; track group.id) {
+                  @if (group.id !== groupId) {
+                    <button mat-menu-item (click)="moveChartToGroup(chart.statisticId, groupId, group.id)">{{ group.title }}</button>
+                  }
+                }
+              </mat-menu>
+            </app-stats-card>
             @if (editing()) {
               <button class="resize-handle" type="button" (pointerdown)="startResize($event, groupId, chart)"
                       (pointermove)="resizeChart($event)" (pointerup)="resizeChart($event); stopResize()"
