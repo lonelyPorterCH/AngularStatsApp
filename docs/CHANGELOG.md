@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.8] - 2026-12-28
+
+### Added
+
+- Outside the `dev` profile, save logs to `/volume1/docker/StatsApp/logs`, with one file per day and no automatic deletion. Console logging remains enabled.
+
 ## [2.7.7] - 2026-12-28
 
 ### Added
