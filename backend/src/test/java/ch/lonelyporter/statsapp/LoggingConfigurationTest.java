@@ -1,9 +1,14 @@
 package ch.lonelyporter.statsapp;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
+import ch.qos.logback.classic.spi.LoggingEvent;
+import ch.qos.logback.core.OutputStreamAppender;
 import ch.qos.logback.core.rolling.RollingFileAppender;
 import ch.qos.logback.core.rolling.TimeBasedRollingPolicy;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
@@ -14,21 +19,33 @@ import org.springframework.core.env.StandardEnvironment;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.TimeZone;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class LoggingConfigurationTest {
+    private static final ZoneId ZURICH = ZoneId.of("Europe/Zurich");
     private final LoggingSystem loggingSystem = LoggingSystem.get(getClass().getClassLoader());
+    private TimeZone originalTimeZone;
 
     @TempDir
     Path logDirectory;
 
+    @BeforeEach
+    void useUtcSystemTimeZone() {
+        originalTimeZone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+    }
+
     @AfterEach
     void restoreLogging() {
+        TimeZone.setDefault(originalTimeZone);
         initialize("dev");
         loggingSystem.cleanUp();
     }
@@ -47,7 +64,7 @@ class LoggingConfigurationTest {
 
         root.info("first-day-message");
         policy.getTimeBasedFileNamingAndTriggeringPolicy().setCurrentTime(
-                ZonedDateTime.now().plusDays(2).toInstant().toEpochMilli());
+                ZonedDateTime.now(ZURICH).plusDays(2).toInstant().toEpochMilli());
         root.info("later-day-message");
 
         try (var files = Files.list(logDirectory)) {
@@ -58,6 +75,42 @@ class LoggingConfigurationTest {
             assertThat(ChronoUnit.DAYS.between(firstDate, laterDate)).isEqualTo(2);
             assertThat(Files.readString(logs.get(0))).contains("first-day-message");
             assertThat(Files.readString(logs.get(1))).contains("later-day-message");
+        }
+    }
+
+    @Test
+    void timestampsUseZurichTimeInWinterAndSummer() {
+        initialize();
+        Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        for (String appenderName : new String[]{"CONSOLE", "DAILY_FILE"}) {
+            OutputStreamAppender<?> appender = (OutputStreamAppender<?>) root.getAppender(appenderName);
+            PatternLayoutEncoder encoder = (PatternLayoutEncoder) appender.getEncoder();
+            LoggingEvent event = new LoggingEvent(Logger.class.getName(), root, Level.INFO, "message", null, null);
+            event.setTimeStamp(Instant.parse("2026-12-28T16:49:54.408Z").toEpochMilli());
+            assertThat(encoder.getLayout().doLayout(event)).contains("2026-12-28T17:49:54.408+01:00");
+            event.setTimeStamp(Instant.parse("2026-06-28T16:49:54.408Z").toEpochMilli());
+            assertThat(encoder.getLayout().doLayout(event)).contains("2026-06-28T18:49:54.408+02:00");
+        }
+    }
+
+    @Test
+    void rollsOverAtZurichMidnightWhenSystemTimeZoneIsUtc() throws Exception {
+        initialize();
+        Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        RollingFileAppender<?> appender = (RollingFileAppender<?>) root.getAppender("DAILY_FILE");
+        TimeBasedRollingPolicy<?> policy = (TimeBasedRollingPolicy<?>) appender.getRollingPolicy();
+        ZonedDateTime now = ZonedDateTime.now(ZURICH);
+        long midnight = now.toLocalDate().plusDays(1).atStartOfDay(ZURICH).toInstant().toEpochMilli();
+        root.info("before-midnight");
+        policy.getTimeBasedFileNamingAndTriggeringPolicy().setCurrentTime(midnight - 1);
+        root.info("still-before-midnight");
+        assertThat(dateFromLogFile(Path.of(policy.getActiveFileName()))).isEqualTo(now.toLocalDate());
+
+        policy.getTimeBasedFileNamingAndTriggeringPolicy().setCurrentTime(midnight);
+        root.info("after-midnight");
+        assertThat(dateFromLogFile(Path.of(policy.getActiveFileName()))).isEqualTo(now.toLocalDate().plusDays(1));
+        try (var files = Files.list(logDirectory)) {
+            assertThat(files.count()).isEqualTo(2);
         }
     }
 

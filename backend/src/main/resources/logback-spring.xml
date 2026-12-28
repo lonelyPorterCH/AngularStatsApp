@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
+    <property name="LOG_DATEFORMAT_PATTERN" value="yyyy-MM-dd'T'HH:mm:ss.SSSXXX,Europe/Zurich"/>
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
     <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
 
@@ -11,7 +12,7 @@
                 <charset>${FILE_LOG_CHARSET}</charset>
             </encoder>
             <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-                <fileNamePattern>${LOG_DIRECTORY}/statsapp.%d{yyyy-MM-dd}.log</fileNamePattern>
+                <fileNamePattern>${LOG_DIRECTORY}/statsapp.%d{yyyy-MM-dd,Europe/Zurich}.log</fileNamePattern>
             </rollingPolicy>
         </appender>
         <root level="INFO">

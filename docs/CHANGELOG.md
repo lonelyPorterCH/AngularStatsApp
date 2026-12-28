@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.11] - 2026-12-28
+
+### Fixed
+
+- Use the Zurich time zone for log timestamps and daily log rollover, including daylight saving time.
+
 ## [2.7.10] - 2026-12-28
 
 ### Added
