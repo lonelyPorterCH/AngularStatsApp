@@ -97,11 +97,12 @@ class ScoreFileRepositoryTest {
         List<ScoreEvent> saved = new ObjectMapper().readValue(tempDir.resolve("player-1.json").toFile(),
                 new TypeReference<>() {});
         assertThat(saved).containsExactly(first.event(), second.event(), third);
-        assertThat(repository.mostRecentScoreDate("player-1")).contains(third.timeSet());
+        assertThat(repository.mostRecentScoreDate("player-1")).contains(second.event().timeSet());
         assertThat(Files.readString(leaderboardFile)).isEqualTo(leaderboardBefore);
         assertThat(Files.exists(tempDir.resolve("realms").resolve("PPv3.json"))).isFalse();
 
         leaderboards.refreshScoreLeaderboards(List.of(score(3).leaderboard()), Realm.DEFAULT);
+        assertThat(repository.mostRecentScoreDate("player-1")).contains(third.timeSet());
         ScoreFileRepository reloaded = createRepository();
         reloaded.readScores();
         assertThat(reloaded.loadScores("player-1", Realm.DEFAULT)).hasSize(3);

@@ -3,6 +3,7 @@ package ch.lonelyporter.statsapp.persistence;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresProperties;
 import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -16,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 @Repository
+@Slf4j
 public class ScoreFileRepository implements ScoreRepository {
     public static final String JSON = ".json";
     private static final int LOCK_STRIPES = 64;
@@ -38,11 +40,7 @@ public class ScoreFileRepository implements ScoreRepository {
         if (Files.exists(directory.resolve("leaderboards.json"))) {
             throw new IllegalStateException("Move leaderboards.json to realms\\Default.json before starting StatsApp");
         }
-        Set<LeaderboardKey> knownLeaderboards = new HashSet<>();
-        for (Realm realm : Realm.values()) {
-            leaderboardRepository.getAllLeaderboardMetadata(realm).forEach(metadata ->
-                    knownLeaderboards.add(keyFor(metadata)));
-        }
+        Set<LeaderboardKey> knownLeaderboards = knownLeaderboardKeys();
         try (Stream<Path> paths = Files.list(directory)) {
             paths.filter(path -> path.toString().endsWith(JSON)
                             && !path.getFileName().toString().equals("players.json"))
@@ -126,7 +124,14 @@ public class ScoreFileRepository implements ScoreRepository {
     @Override
     public Optional<LocalDateTime> mostRecentScoreDate(String playerId) {
         synchronized (lockFor(playerId)) {
-            return playerScores.getOrDefault(playerId, List.of()).stream()
+            List<ScoreEvent> events = playerScores.getOrDefault(playerId, List.of());
+            if (events.isEmpty()) {
+                return Optional.empty();
+            }
+            // Hidden scores must not advance the update cutoff until metadata exists in either realm.
+            Set<LeaderboardKey> knownLeaderboards = knownLeaderboardKeys();
+            return events.stream()
+                    .filter(event -> knownLeaderboards.contains(new LeaderboardKey(event.leaderboardId(), event.songHash())))
                     .map(ScoreEvent::timeSet).max(Comparator.naturalOrder());
         }
     }
@@ -146,8 +151,9 @@ public class ScoreFileRepository implements ScoreRepository {
                 validateScoreEvent(event);
                 LeaderboardKey key = new LeaderboardKey(event.leaderboardId(), event.songHash());
                 if (!knownLeaderboards.contains(key)) {
-                    throw new IllegalStateException("No leaderboard metadata in any realm for score event "
-                            + event.leaderboardId() + "/" + event.songHash());
+                    log.warn("Score for player {} on leaderboard {}/{} has no metadata in any realm; "
+                                    + "it will remain hidden until leaderboard metadata is available",
+                            playerId, event.leaderboardId(), event.songHash());
                 }
             }
             playerScores.put(playerId, events);
@@ -193,6 +199,14 @@ public class ScoreFileRepository implements ScoreRepository {
 
     private static LeaderboardKey keyFor(LeaderboardMetadata metadata) {
         return new LeaderboardKey(metadata.leaderboardId(), metadata.songHash());
+    }
+
+    private Set<LeaderboardKey> knownLeaderboardKeys() {
+        Set<LeaderboardKey> keys = new HashSet<>();
+        for (Realm realm : Realm.values()) {
+            leaderboardRepository.getAllLeaderboardMetadata(realm).forEach(metadata -> keys.add(keyFor(metadata)));
+        }
+        return keys;
     }
 
     private Path storageDirectory() {

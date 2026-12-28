@@ -120,7 +120,7 @@ public class ScoreService {
             return summary;
         } catch (IllegalArgumentException | IllegalStateException | RestClientException exception) {
             log.error("Full score update failed; score events may have been saved without their leaderboard metadata. "
-                    + "Retry the full update before restarting.", exception);
+                    + "Retry the full update to restore missing metadata.", exception);
             throw exception;
         }
     }

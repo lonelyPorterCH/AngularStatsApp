@@ -237,11 +237,11 @@ class ScoreFileRepositoryFormatTest {
 
         assertThatThrownBy(() -> repository.addScores(histories, "player-1"))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(repository.mostRecentScoreDate("player-1")).contains(FIRST_DATE);
         assertThat(Files.readString(tempDir.resolve("player-1.json"))).isEqualTo(oldEvents);
 
         Files.delete(ppv3File);
         Files.writeString(ppv3File, oldPpv3);
+        assertThat(repository.mostRecentScoreDate("player-1")).contains(FIRST_DATE);
         assertThat(repository.addScores(histories, "player-1")).isEqualTo(1);
         ScoreFileRepository reloaded = createRepository();
         reloaded.readScores();
