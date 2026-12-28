@@ -84,6 +84,10 @@
             Highlight NF scores
           </label>
           <label class="compare-toggle">
+            <input type="checkbox" [(ngModel)]="highlightFullCombo">
+            Highlight FC scores
+          </label>
+          <label class="compare-toggle">
             <input type="checkbox" [(ngModel)]="highlightTopScores" (ngModelChange)="refreshTopScores()">
             Highlight top 10
           </label>
@@ -175,6 +179,7 @@
     <div class="comparison-chart">
       <app-score-scatter-plot [playerScores]="scores()" [playerNames]="chartNames()" [maximumDate]="maximumDate"
                              [selectionEnabled]="!compareMode" [highlightNoFail]="!compareMode && highlightNoFail"
+                             [highlightFullCombo]="!compareMode && highlightFullCombo"
                              [sharedSongsOnly]="compareMode && sharedSongsOnly"
                              [comparingRealms]="compareMode && compareRealms"
                              [topScores]="!compareMode && highlightTopScores ? topScores() : []"></app-score-scatter-plot>

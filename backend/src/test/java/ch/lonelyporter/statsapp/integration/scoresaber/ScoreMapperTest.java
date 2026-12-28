@@ -56,7 +56,7 @@ class ScoreMapperTest {
 
     @Test
     void rejectsNonFiniteAccuracyInScoreHistory() {
-        var score = new PlayerScoresDto.Score(1, null, 0, java.time.Instant.EPOCH, List.of());
+        var score = new PlayerScoresDto.Score(1, null, 0, java.time.Instant.EPOCH, List.of(), false);
         var map = new PlayerScoresDto.Map("hash", "Song", "Mapper");
         var leaderboard = new PlayerScoresDto.Leaderboard(1, map, 0,
                 new PlayerScoresDto.Realm(1, "RANKED", 0), new PlayerScoresDto.Difficulty(5, "SoloStandard"));

@@ -113,7 +113,7 @@ class ScoreFileRepositoryTest {
     @Test
     void eventOnlyUpdateRejectsInvalidEventsWithoutWriting() {
         ScoreFileRepository repository = createRepository();
-        ScoreEvent invalid = new ScoreEvent(2, null, 2, 100, "hash-2", false);
+        ScoreEvent invalid = new ScoreEvent(2, null, 2, 100, "hash-2", false, false);
 
         assertThatThrownBy(() -> repository.addScores(List.of(score(1).event(), invalid), "player-1"))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -167,7 +167,7 @@ class ScoreFileRepositoryTest {
         String hash = "hash-" + id;
         var date = LocalDateTime.of(2026, 10, 30, 12, 0).plusSeconds(id);
         return new ScoreRecord(
-                new ScoreEvent(id, date, id, 100, hash, false),
+                new ScoreEvent(id, date, id, 100, hash, false, false),
                 new LeaderboardMetadata(id, hash, "song", "author", 1.0, null));
     }
 }

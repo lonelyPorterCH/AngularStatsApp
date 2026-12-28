@@ -262,6 +262,7 @@ class ScoresaberApiAdapterTest {
         assertThat(result).hasSize(2);
         assertThat(result).extracting(score -> score.event().accuracy()).containsExactly(90.0, 95.0);
         assertThat(result.get(1).event().noFail()).isTrue();
+        assertThat(result).extracting(score -> score.event().fullCombo()).containsExactly(false, true);
         assertThat(result).extracting(score -> score.leaderboard().leaderboardId()).containsOnly(1475L);
         assertThat(result.get(1).leaderboard().difficulty())
                 .isEqualTo(new SongDifficulty("Standard", SongDifficulty.Level.HARD));
@@ -322,7 +323,7 @@ class ScoresaberApiAdapterTest {
         return """
                 {
                   "data": [{
-                    "score": {"id": 10, "accuracy": 0.90, "modifiedScore": 900, "createdAt": "2022-01-19T19:09:08Z", "mods": []},
+                    "score": {"id": 10, "accuracy": 0.90, "modifiedScore": 900, "createdAt": "2022-01-19T19:09:08Z", "mods": [], "fullCombo": false},
                     "leaderboard": {
                       "id": 1475,
                       "difficulty": {"difficulty": 5, "gameMode": "SoloStandard", "rawDifficulty": "_Hard_SoloStandard"},
@@ -341,7 +342,7 @@ class ScoresaberApiAdapterTest {
                 {
                   "data": [
                     {
-                      "score": {"id": 11, "accuracy": 0.95, "modifiedScore": 950, "createdAt": "2022-01-21T19:09:08Z", "mods": ["FS", "NF"]},
+                      "score": {"id": 11, "accuracy": 0.95, "modifiedScore": 950, "createdAt": "2022-01-21T19:09:08Z", "mods": ["FS", "NF"], "fullCombo": true},
                       "leaderboard": {
                         "id": 1475,
                         "difficulty": {"difficulty": 5, "gameMode": "SoloStandard"},

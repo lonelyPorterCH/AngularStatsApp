@@ -144,7 +144,7 @@ public class ScoreFileRepository implements ScoreRepository {
         }
         return new Score(metadata.songName(), metadata.levelAuthorName(), event.timeSetMillis(), event.accuracy(),
                 event.leaderboardId(), metadata.stars(), event.timeSet(), event.songHash(), metadata.difficulty(),
-                event.noFail());
+                event.noFail(), event.fullCombo());
     }
 
     private static void validateScoreEvent(ScoreEvent event) {

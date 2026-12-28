@@ -24,6 +24,7 @@ export interface Score extends LeaderboardMetadata {
   accuracy: number;
   timeSet: string;
   noFail?: boolean | null;
+  fullCombo?: boolean | null;
 }
 
 export interface PlayerScoreUpdate {

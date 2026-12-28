@@ -65,6 +65,7 @@ class ScoreFileRepositoryFormatTest {
         assertThat(scores).extracting(Score::difficulty)
                 .containsOnly(new SongDifficulty("Standard", SongDifficulty.Level.HARD));
         assertThat(scores).extracting(Score::noFail).containsOnly(true);
+        assertThat(scores).extracting(Score::fullCombo).containsOnly(true);
         assertThat(reloaded.mostRecentScoreDate("player-1")).contains(FIRST_DATE.plusDays(3));
         assertThat(reloaded.getAllPlayerIds()).containsExactly("player-1");
 
@@ -72,7 +73,7 @@ class ScoreFileRepositoryFormatTest {
         assertThat(response)
                 .contains("\"leaderboardId\":407243", "\"songName\":\"song\"", "\"accuracy\":54.0", "\"timeSet\":\"2022-01-19T19:09:08\"")
                 .contains("\"difficulty\":{\"characteristic\":\"Standard\",\"name\":\"Hard\"}")
-                .contains("\"noFail\":true")
+                .contains("\"noFail\":true", "\"fullCombo\":true")
                 .doesNotContain("\"id\"", "gameMode");
     }
 
@@ -112,8 +113,9 @@ class ScoreFileRepositoryFormatTest {
         repository.readScores();
 
         assertThat(repository.loadScores("123", Realm.DEFAULT).getFirst().noFail()).isNull();
+        assertThat(repository.loadScores("123", Realm.DEFAULT).getFirst().fullCombo()).isNull();
         assertThat(new ObjectMapper().writeValueAsString(repository.loadScores("123", Realm.DEFAULT)))
-                .contains("\"noFail\":null");
+                .contains("\"noFail\":null", "\"fullCombo\":null");
     }
 
     @Test
@@ -125,7 +127,7 @@ class ScoreFileRepositoryFormatTest {
         ScoreFileRepository repository = createRepository(leaderboards);
         repository.readScores();
         saveScores(repository, Map.of(Realm.DEFAULT, List.of(new ScoreRecord(
-                new ScoreEvent(1475, FIRST_DATE, 123, 80, HASH, null),
+                new ScoreEvent(1475, FIRST_DATE, 123, 80, HASH, null, false),
                 new LeaderboardMetadata(1475, HASH, "song", "author", 7.2, null)))), "player-1");
         assertThat(repository.loadScores("player-1", Realm.DEFAULT).getFirst().difficulty()).isNull();
         String originalEvents = Files.readString(tempDir.resolve("player-1.json"));
@@ -298,7 +300,7 @@ class ScoreFileRepositoryFormatTest {
     private static ScoreRecord scoreRecord(long leaderboardId, LocalDateTime date, double accuracy, double stars) {
         return new ScoreRecord(
                 new ScoreEvent(leaderboardId, date, date.toInstant(java.time.ZoneOffset.UTC).toEpochMilli(),
-                        accuracy, HASH, true),
+                        accuracy, HASH, true, true),
                 new LeaderboardMetadata(leaderboardId, HASH, "song", "author", stars,
                         new SongDifficulty("Standard", SongDifficulty.Level.HARD)));
     }

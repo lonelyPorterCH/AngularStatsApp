@@ -35,6 +35,7 @@ export class ScoreComparison implements OnInit, OnDestroy {
   compareMode = false;
   sharedSongsOnly = false;
   highlightNoFail = false;
+  highlightFullCombo = false;
   highlightTopScores = false;
   readonly topScores = signal<TopScore[]>([]);
   readonly topScoresError = signal('');

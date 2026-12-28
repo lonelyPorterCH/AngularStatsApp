@@ -77,9 +77,9 @@ class ScoreFileRepositoryLoadTest {
         var leaderboards = new LeaderboardFileRepository(mapper, properties);
         var repository = new ScoreFileRepository(mapper, properties, leaderboards);
         LocalDateTime date = LocalDateTime.of(2026, 1, 1, 0, 0);
-        ScoreEvent known = new ScoreEvent(1, date, 1, 80, "known", false);
-        ScoreEvent missing = new ScoreEvent(2, date.plusDays(2), 2, 90, "missing", false);
-        ScoreEvent added = new ScoreEvent(1, date.plusDays(1), 3, 85, "known", false);
+        ScoreEvent known = new ScoreEvent(1, date, 1, 80, "known", false, false);
+        ScoreEvent missing = new ScoreEvent(2, date.plusDays(2), 2, 90, "missing", false, false);
+        ScoreEvent added = new ScoreEvent(1, date.plusDays(1), 3, 85, "known", false, false);
         LeaderboardMetadata knownMetadata = new LeaderboardMetadata(1, "known", "song", "author", 5, null);
         LeaderboardMetadata missingMetadata = new LeaderboardMetadata(2, "missing", "song", "author", 6, null);
         leaderboards.updateLeaderboard(List.of(knownMetadata), Realm.DEFAULT);
@@ -128,7 +128,7 @@ class ScoreFileRepositoryLoadTest {
         var properties = new ScoresProperties(tempDir.toString());
         var leaderboards = new LeaderboardFileRepository(mapper, properties);
         var repository = new ScoreFileRepository(mapper, properties, leaderboards);
-        ScoreEvent event = new ScoreEvent(2, LocalDateTime.of(2026, 1, 1, 0, 0), 2, 90, "missing", false);
+        ScoreEvent event = new ScoreEvent(2, LocalDateTime.of(2026, 1, 1, 0, 0), 2, 90, "missing", false, false);
         LeaderboardMetadata metadata = new LeaderboardMetadata(2, "missing", "song", "author", 6, null);
         Path scoreFile = tempDir.resolve("player-1.json");
         Files.write(scoreFile, mapper.writeValueAsBytes(List.of(event)));

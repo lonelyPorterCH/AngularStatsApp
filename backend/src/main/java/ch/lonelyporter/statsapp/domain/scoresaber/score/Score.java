@@ -12,6 +12,7 @@ public record Score(
         LocalDateTime timeSet,
         String songHash,
         SongDifficulty difficulty,
-        Boolean noFail
+        Boolean noFail,
+        Boolean fullCombo
 ) {
 }

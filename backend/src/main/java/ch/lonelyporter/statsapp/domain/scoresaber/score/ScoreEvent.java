@@ -8,6 +8,7 @@ public record ScoreEvent(
         long timeSetMillis,
         double accuracy,
         String songHash,
-        Boolean noFail
+        Boolean noFail,
+        Boolean fullCombo
 ) {
 }

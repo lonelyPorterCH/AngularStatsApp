@@ -154,6 +154,7 @@ export class ScoreScatterPlot implements OnChanges, AfterViewInit, OnDestroy {
   @Input() compact = false;
   @Input() selectionEnabled = false;
   @Input() highlightNoFail = false;
+  @Input() highlightFullCombo = false;
   @Input() sharedSongsOnly = false;
   @Input() comparingRealms = false;
   @Input() topScores: TopScore[] = [];
@@ -175,7 +176,7 @@ export class ScoreScatterPlot implements OnChanges, AfterViewInit, OnDestroy {
     if (this.viewInitialized && (changes['playerScores'] || changes['playerNames'] || changes['maximumDate']
       || changes['compact'] || changes['selectionEnabled'] || changes['sharedSongsOnly'] || changes['comparingRealms'])) {
       this.renderChart();
-    } else if (this.viewInitialized && (changes['highlightNoFail'] || changes['topScores'])) {
+    } else if (this.viewInitialized && (changes['highlightNoFail'] || changes['highlightFullCombo'] || changes['topScores'])) {
       this.chart?.update('none');
     }
   }
@@ -238,6 +239,9 @@ export class ScoreScatterPlot implements OnChanges, AfterViewInit, OnDestroy {
       }
       if (this.canSelect && this.highlightNoFail && score.noFail === true) {
         return 'rgb(255 140 0 / 0.85)';
+      }
+      if (this.canSelect && this.highlightFullCombo && score.fullCombo === true) {
+        return 'rgb(150 70 220 / 0.85)';
       }
     }
     return defaultColor;
@@ -372,6 +376,22 @@ export class ScoreScatterPlot implements OnChanges, AfterViewInit, OnDestroy {
     stats.style.overflow = 'hidden';
     stats.style.textOverflow = 'ellipsis';
     stats.style.whiteSpace = 'nowrap';
+    stats.style.minWidth = '0';
+    const statsRow = document.createElement('div');
+    statsRow.style.display = 'flex';
+    statsRow.style.alignItems = 'baseline';
+    statsRow.style.gap = '4px';
+    statsRow.style.minWidth = '0';
+    statsRow.append(stats);
+    for (const [enabled, label] of [[score.fullCombo, 'FC'], [score.noFail, 'NF']] as const) {
+      if (enabled === true) {
+        const flag = document.createElement('strong');
+        flag.textContent = label;
+        flag.style.fontSize = '0.72rem';
+        flag.style.flexShrink = '0';
+        statsRow.append(flag);
+      }
+    }
     const metadata = document.createElement('span');
     metadata.textContent = `${score.levelAuthorName} | ${new Date(score.timeSet).toLocaleDateString()}`;
     if (score.difficulty) {
@@ -380,7 +400,7 @@ export class ScoreScatterPlot implements OnChanges, AfterViewInit, OnDestroy {
     metadata.style.overflow = 'hidden';
     metadata.style.textOverflow = 'ellipsis';
     metadata.style.whiteSpace = 'nowrap';
-    details.append(title, stats, metadata);
+    details.append(title, statsRow, metadata);
     if (comparing && item) {
       const matches = matchingScoreLocations(entries, item.datasetIndex, item.dataIndex)
         .filter(location => chart.isDatasetVisible(location.datasetIndex))

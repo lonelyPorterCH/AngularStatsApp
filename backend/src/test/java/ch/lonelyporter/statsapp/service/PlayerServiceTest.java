@@ -46,7 +46,7 @@ class PlayerServiceTest {
     @Test
     void addPlayerImportsProfileAndScores() {
         List<ScoreRecord> scores = List.of(new ScoreRecord(
-                new ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreEvent(1, LocalDateTime.MIN, 0, 0, "hash", false),
+                new ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreEvent(1, LocalDateTime.MIN, 0, 0, "hash", false, false),
                 new ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata(1, "hash", "song", "author", 1, null)));
         when(apiAdapter.getPlayerDetails(PLAYER_ID)).thenReturn(Optional.of(player));
         when(apiAdapter.loadScores(PLAYER_ID, LocalDateTime.MIN, Realm.DEFAULT)).thenReturn(scores);
@@ -129,7 +129,7 @@ class PlayerServiceTest {
     @Test
     void addPlayerRejectsMismatchedScoreMetadataBeforeSaving() {
         var event = new ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreEvent(
-                1, LocalDateTime.MIN, 0, 0, "hash", false);
+                1, LocalDateTime.MIN, 0, 0, "hash", false, false);
         var metadata = new ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata(
                 2, "hash", "song", "author", 1, null);
         when(apiAdapter.getPlayerDetails(PLAYER_ID)).thenReturn(Optional.of(player));

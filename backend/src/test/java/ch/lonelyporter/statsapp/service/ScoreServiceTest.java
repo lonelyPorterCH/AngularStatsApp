@@ -45,7 +45,7 @@ class ScoreServiceTest {
     @Test
     void unplayedFiltersByLeaderboardAndHashRegardlessOfCachedStars() {
         var date = LocalDateTime.of(2026, 1, 1, 12, 0);
-        var played = new Score("Song", "Mapper", 0, 90, 1, 5, date, "hash", null, false);
+        var played = new Score("Song", "Mapper", 0, 90, 1, 5, date, "hash", null, false, false);
         var sameLeaderboard = new LeaderboardMetadata(1, "HASH", "Song", "Mapper", 7, null);
         var otherDifficulty = new LeaderboardMetadata(2, "HASH", "Song", "Mapper", 7.5, null);
         when(scoreRepository.getAllPlayerIds()).thenReturn(List.of("123"));
@@ -59,7 +59,7 @@ class ScoreServiceTest {
     @Test
     void unplayedUsesSharedPlayHistoryEvenWhenTheSelectedRealmHasNotBeenLoaded() {
         var date = LocalDateTime.of(2026, 1, 1, 12, 0);
-        var played = new Score("Song", "Mapper", 0, 90, 1, 5, date, "hash", null, false);
+        var played = new Score("Song", "Mapper", 0, 90, 1, 5, date, "hash", null, false, false);
         var map = new LeaderboardMetadata(1, "HASH", "Song", "Mapper", 7, null);
         when(scoreRepository.getAllPlayerIds()).thenReturn(List.of("123"));
         when(scoreRepository.loadScores("123", Realm.DEFAULT)).thenReturn(List.of(played));
@@ -103,7 +103,7 @@ class ScoreServiceTest {
         String second = "player-2";
         LocalDateTime latest = LocalDateTime.of(2026, 11, 5, 12, 0);
         LeaderboardMetadata metadata = new LeaderboardMetadata(1, "hash", "song", "author", 7, null);
-        ScoreEvent event = new ScoreEvent(1, latest.plusDays(1), 1, 90, "hash", false);
+        ScoreEvent event = new ScoreEvent(1, latest.plusDays(1), 1, 90, "hash", false, false);
         ScoreRecord record = new ScoreRecord(event, metadata);
         when(scoreRepository.getAllPlayerIds()).thenReturn(List.of(second, first));
         when(scoreRepository.mostRecentScoreDate(first)).thenReturn(Optional.of(latest));
@@ -154,9 +154,9 @@ class ScoreServiceTest {
         LeaderboardMetadata currentMissing = new LeaderboardMetadata(3, "missing", "song", "author", 6, null);
         LeaderboardMetadata ppv3 = new LeaderboardMetadata(1, "hash", "song", "author", 8, null);
         LeaderboardMetadata currentPpv3 = new LeaderboardMetadata(1, "hash", "song", "author", 9, null);
-        ScoreEvent oldEvent = new ScoreEvent(1, date, 1, 90, "hash", false);
-        ScoreEvent newEvent = new ScoreEvent(1, date.plusDays(1), 2, 91, "hash", false);
-        ScoreEvent mirrorEvent = new ScoreEvent(1, date.plusDays(2), 3, 92, "hash", false);
+        ScoreEvent oldEvent = new ScoreEvent(1, date, 1, 90, "hash", false, false);
+        ScoreEvent newEvent = new ScoreEvent(1, date.plusDays(1), 2, 91, "hash", false, false);
+        ScoreEvent mirrorEvent = new ScoreEvent(1, date.plusDays(2), 3, 92, "hash", false, false);
         when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(oldDefault, unranked, missing));
         when(leaderboardRepository.getAllLeaderboardMetadata(Realm.PPV3)).thenReturn(List.of(ppv3));
         when(apiAdapter.findRankedLeaderboard(2, Realm.DEFAULT)).thenReturn(Optional.empty());
@@ -191,7 +191,7 @@ class ScoreServiceTest {
         Player second = new Player("player-2", "Second", "CH", 2);
         LeaderboardMetadata saved = new LeaderboardMetadata(1, "hash", "song", "author", 5, null);
         LeaderboardMetadata current = new LeaderboardMetadata(1, "hash", "song", "author", 7, null);
-        ScoreEvent event = new ScoreEvent(1, LocalDateTime.of(2026, 1, 1, 0, 0), 1, 90, "hash", false);
+        ScoreEvent event = new ScoreEvent(1, LocalDateTime.of(2026, 1, 1, 0, 0), 1, 90, "hash", false, false);
         ScoreRecord record = new ScoreRecord(event, current);
         when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(saved));
         when(apiAdapter.loadScores(first.id(), Realm.DEFAULT)).thenReturn(List.of(record));
@@ -261,7 +261,7 @@ class ScoreServiceTest {
         Player player = new Player("player-1", "First", "CH", 1);
         LeaderboardMetadata old = new LeaderboardMetadata(1, "hash", "song", "author", 5, null);
         LeaderboardMetadata current = new LeaderboardMetadata(1, "hash", "song", "author", 7, null);
-        ScoreEvent event = new ScoreEvent(1, LocalDateTime.of(2026, 1, 1, 0, 0), 1, 90, "hash", false);
+        ScoreEvent event = new ScoreEvent(1, LocalDateTime.of(2026, 1, 1, 0, 0), 1, 90, "hash", false, false);
         when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(old));
         when(apiAdapter.loadScores(player.id(), Realm.DEFAULT)).thenReturn(List.of(new ScoreRecord(event, current)));
         when(scoreRepository.addScores(List.of(event), player.id())).thenReturn(List.of(event));

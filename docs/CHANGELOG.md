@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.10] - 2026-12-28
+
+### Added
+
+- Save and highlight ScoreSaber full-combo scores and show FC and NF flags in the hover tooltip.
+
 ## [2.7.9] - 2026-12-28
 
 ### Fixed
@@ -12,7 +18,8 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
-- Outside the `dev` profile, save logs to `/volume1/docker/StatsApp/logs`, with one file per day and no automatic deletion. Console logging remains enabled.
+- Outside the `dev` profile, save logs to `/volume1/docker/StatsApp/logs`, with one file per day and no automatic
+  deletion. Console logging remains enabled.
 
 ## [2.7.7] - 2026-12-28
 
@@ -23,14 +30,16 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
-- Store active statistics in the `statistics/active` folder; move existing active statistic JSON files there before upgrading. Keep `layout.json` and the `archived` folder in `statistics`.
+- Store active statistics in the `statistics/active` folder; move existing active statistic JSON files there before
+  upgrading. Keep `layout.json` and the `archived` folder in `statistics`.
 - Remove a statistic's dashboard placement when it is archived; restoring it does not restore its former placement.
 
 ## [2.7.6] - 2026-12-28
 
 ### Changed
 
-- Move the add-player entry point to the bottom of the player dropdown and show the ID form when selected; remove descriptive header text from the score comparison page.
+- Move the add-player entry point to the bottom of the player dropdown and show the ID form when selected; remove
+  descriptive header text from the score comparison page.
 - Display the “Highlight top 10” checkbox alongside “Highlight NF scores”.
 - Move score update and unplayed playlist options buttons into the controls panel alongside the highlight checkboxes.
 

@@ -58,6 +58,39 @@ describe('selectLatestScoresBySongAndLeaderboard', () => {
       vi.unstubAllGlobals();
     });
 
+    it('highlights FC scores, preserving NF, top-score and selection priority', () => {
+      const fc = {...first, fullCombo: true};
+      fixture.componentRef.setInput('playerScores', {player: [fc, {...second, fullCombo: false},
+        {...first, leaderboardId: 3, fullCombo: null}]});
+      fixture.componentRef.setInput('highlightFullCombo', true);
+      fixture.detectChanges();
+      const dataset = chartConfig.mock.lastCall![0].data.datasets[0];
+      expect(dataset.backgroundColor({dataIndex: 0})).toBe('rgb(150 70 220 / 0.85)');
+      expect(dataset.backgroundColor({dataIndex: 1})).toBe('rgb(0 119 255 / 0.85)');
+      expect(dataset.backgroundColor({dataIndex: 2})).toBe('rgb(0 119 255 / 0.85)');
+      fixture.componentRef.setInput('topScores', [fc]);
+      fixture.detectChanges();
+      expect(dataset.backgroundColor({dataIndex: 0})).toBe('rgb(0 168 107 / 0.95)');
+      fixture.componentRef.setInput('topScores', []);
+      fixture.detectChanges();
+      component.toggleScore('player', fc);
+      expect(dataset.backgroundColor({dataIndex: 0})).toBe(component.selectedSongs()[0].color);
+      component.removeSelection(component.selectedSongs()[0].key);
+      fixture.componentRef.setInput('highlightFullCombo', false);
+      fixture.detectChanges();
+      expect(dataset.backgroundColor({dataIndex: 0})).toBe('rgb(0 119 255 / 0.85)');
+      fixture.componentRef.setInput('playerScores', {player: [{...fc, noFail: true}]});
+      fixture.componentRef.setInput('highlightFullCombo', true);
+      fixture.componentRef.setInput('highlightNoFail', true);
+      fixture.detectChanges();
+      expect(chartConfig.mock.lastCall![0].data.datasets[0].backgroundColor({dataIndex: 0}))
+        .toBe('rgb(255 140 0 / 0.85)');
+      fixture.componentRef.setInput('selectionEnabled', false);
+      fixture.detectChanges();
+      expect(chartConfig.mock.lastCall![0].data.datasets[0].backgroundColor({dataIndex: 0}))
+        .toBe('rgb(0 119 255 / 0.85)');
+    });
+
     it('highlights exact top plays in green over NF orange, with selection colors taking priority', () => {
       const top = {...first, noFail: true};
       fixture.componentRef.setInput('playerScores', {player: [top, second]});
@@ -150,6 +183,34 @@ describe('selectLatestScoresBySongAndLeaderboard', () => {
       plugin.afterEvent(chart, {event: args.event, changed: false});
       plugin.afterDatasetsDraw(chart);
       expect(context.arc).not.toHaveBeenCalled();
+    });
+
+    it('marks FC and NF plays in the hover tooltip but not false or unknown flags', () => {
+      fixture.componentRef.setInput('playerScores', {player: [
+        {...first, fullCombo: true}, {...second, noFail: true},
+        {...first, leaderboardId: 3, fullCombo: false, noFail: false},
+        {...first, leaderboardId: 4, fullCombo: null, noFail: null}
+      ]});
+      fixture.detectChanges();
+      const config = chartConfig.mock.lastCall![0];
+      const chart = {canvas: fixture.nativeElement.querySelector('canvas'), isDatasetVisible: () => true};
+      const tooltip = {opacity: 1, caretX: 100, caretY: 100, dataPoints: [{datasetIndex: 0, dataIndex: 0}]};
+      const element: HTMLElement = fixture.nativeElement.querySelector('.score-tooltip');
+      config.options.plugins.tooltip.external({chart, tooltip});
+      const fc = [...element.querySelectorAll('strong')].find(item => item.textContent === 'FC');
+      expect(fc).toBeDefined();
+      expect(fc?.previousElementSibling?.textContent).toBe('90.00% | 5.00 stars');
+      tooltip.dataPoints[0].dataIndex = 1;
+      config.options.plugins.tooltip.external({chart, tooltip});
+      const nf = [...element.querySelectorAll('strong')].find(item => item.textContent === 'NF');
+      expect(nf).toBeDefined();
+      expect(nf?.previousElementSibling?.textContent).toBe('90.00% | 5.00 stars');
+      expect([...element.querySelectorAll('strong')].some(item => item.textContent === 'FC')).toBe(false);
+      for (const index of [2, 3]) {
+        tooltip.dataPoints[0].dataIndex = index;
+        config.options.plugins.tooltip.external({chart, tooltip});
+        expect([...element.querySelectorAll('strong')].some(item => item.textContent === 'FC' || item.textContent === 'NF')).toBe(false);
+      }
     });
 
     it('shows both accuracies in comparison tooltips and explains missing date-eligible matches', () => {

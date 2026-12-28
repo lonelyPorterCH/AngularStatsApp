@@ -70,7 +70,8 @@ public final class ScoreMapper {
         var event = new ScoreEvent(leaderboard.id(), timeSet, score.createdAt().toEpochMilli(),
                 PercentageMapper.toAccuracyPercentage(playerScore),
                 metadata.songHash(),
-                mapNoFail(score.mods()));
+                mapNoFail(score.mods()),
+                score.fullCombo());
         return new ScoreRecord(event, metadata);
     }
 }
