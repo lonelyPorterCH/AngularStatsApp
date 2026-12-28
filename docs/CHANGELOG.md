@@ -14,6 +14,7 @@ All notable changes to this project are documented in this file.
 - Read and update leaderboard metadata through the leaderboard repository, including player imports.
 - Refresh leaderboards using full player histories, looking up only saved leaderboards missing from those histories.
 - Save each player's score events before writing the refreshed leaderboard metadata; report failures to the caller.
+- Log added score events and leaderboard metadata changes during full updates at debug level.
 
 ## [2.7.4] - 2026-12-20
 

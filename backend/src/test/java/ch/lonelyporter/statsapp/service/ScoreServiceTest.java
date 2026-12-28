@@ -1,5 +1,9 @@
 package ch.lonelyporter.statsapp.service;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.PlayerScoreUpdate;
@@ -10,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -103,7 +108,7 @@ class ScoreServiceTest {
         when(scoreRepository.getAllPlayerIds()).thenReturn(List.of(second, first));
         when(scoreRepository.mostRecentScoreDate(first)).thenReturn(Optional.of(latest));
         when(apiAdapter.loadScores(first, latest, Realm.DEFAULT)).thenReturn(List.of(record, record));
-        when(scoreRepository.addScores(List.of(event, event), first)).thenReturn(1);
+        when(scoreRepository.addScores(List.of(event, event), first)).thenReturn(List.of(event));
 
         var updates = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
                 .updateNewScores();
@@ -159,7 +164,7 @@ class ScoreServiceTest {
         when(apiAdapter.loadScores(player.id(), Realm.DEFAULT))
                 .thenReturn(List.of(new ScoreRecord(oldEvent, newDefault), new ScoreRecord(newEvent, newDefault)));
         when(apiAdapter.loadScores(player.id(), Realm.PPV3)).thenReturn(List.of(new ScoreRecord(mirrorEvent, currentPpv3)));
-        when(scoreRepository.addScores(List.of(oldEvent, newEvent), player.id())).thenReturn(1);
+        when(scoreRepository.addScores(List.of(oldEvent, newEvent), player.id())).thenReturn(List.of(newEvent));
 
         ScoreUpdateSummary summary = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
                 .updateAllScores(List.of(player));
@@ -250,6 +255,38 @@ class ScoreServiceTest {
         order.verify(scoreRepository).addScores(List.of(), player.id());
         order.verify(leaderboardRepository).updateLeaderboard(List.of(), Realm.DEFAULT);
         order.verify(leaderboardRepository).updateLeaderboard(List.of(), Realm.PPV3);
+    }
+
+    @Test
+    void fullUpdateDoesNotLogLeaderboardChangesWhenTheirWriteFails() {
+        Player player = new Player("player-1", "First", "CH", 1);
+        LeaderboardMetadata old = new LeaderboardMetadata(1, "hash", "song", "author", 5, null);
+        LeaderboardMetadata current = new LeaderboardMetadata(1, "hash", "song", "author", 7, null);
+        ScoreEvent event = new ScoreEvent(1, LocalDateTime.of(2026, 1, 1, 0, 0), 1, 90, "hash", false);
+        when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(old));
+        when(apiAdapter.loadScores(player.id(), Realm.DEFAULT)).thenReturn(List.of(new ScoreRecord(event, current)));
+        when(scoreRepository.addScores(List.of(event), player.id())).thenReturn(List.of(event));
+        doThrow(new IllegalStateException("Leaderboard write failed"))
+                .when(leaderboardRepository).updateLeaderboard(List.of(current), Realm.DEFAULT);
+
+        Logger logger = (Logger) LoggerFactory.getLogger(ScoreService.class);
+        Level previousLevel = logger.getLevel();
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.DEBUG);
+        try {
+            assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
+                    .updateAllScores(List.of(player)))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(appender.list.stream().map(ILoggingEvent::getFormattedMessage))
+                    .anyMatch(message -> message.startsWith("Found new score"))
+                    .noneMatch(message -> message.startsWith("Updated leaderboard"));
+        } finally {
+            logger.setLevel(previousLevel);
+            logger.detachAppender(appender);
+            appender.stop();
+        }
     }
 
     @Test

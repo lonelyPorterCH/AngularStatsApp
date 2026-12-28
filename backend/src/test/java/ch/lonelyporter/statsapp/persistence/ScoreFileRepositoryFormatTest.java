@@ -1,5 +1,9 @@
 package ch.lonelyporter.statsapp.persistence;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
@@ -9,6 +13,7 @@ import ch.lonelyporter.statsapp.service.ScoreService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Files;
@@ -289,8 +294,24 @@ class ScoreFileRepositoryFormatTest {
         when(api.loadScores("player-1", Realm.PPV3))
                 .thenReturn(List.of(scoreRecord(1, FIRST_DATE, 89, 8), newPpv3));
 
-        var summary = new ScoreService(repository, api, leaderboards)
-                .updateAllScores(List.of(new Player("player-1", "Player", "CH", 1)));
+        Logger logger = (Logger) LoggerFactory.getLogger(ScoreService.class);
+        Level previousLevel = logger.getLevel();
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.DEBUG);
+        ScoreUpdateSummary summary;
+        List<String> debugMessages;
+        try {
+            summary = new ScoreService(repository, api, leaderboards)
+                    .updateAllScores(List.of(new Player("player-1", "Player", "CH", 1)));
+            debugMessages = appender.list.stream().filter(event -> event.getLevel() == Level.DEBUG)
+                    .map(ILoggingEvent::getFormattedMessage).toList();
+        } finally {
+            logger.setLevel(previousLevel);
+            logger.detachAppender(appender);
+            appender.stop();
+        }
 
         assertThat(summary.leaderboardsChanged()).isEqualTo(2);
         assertThat(summary.leaderboardsChecked()).isEqualTo(2);
@@ -303,6 +324,17 @@ class ScoreFileRepositoryFormatTest {
         assertThat(reloaded.loadScores("player-1", Realm.DEFAULT)).extracting(Score::stars).containsExactly(7.0, 7.0, 8.0);
         assertThat(reloaded.loadScores("player-1", Realm.PPV3)).extracting(Score::stars).containsExactly(8.0, 8.0, 9.0);
         verify(api, never()).findRankedLeaderboard(anyLong(), any());
+        assertThat(debugMessages.stream().filter(message -> message.startsWith("Found new score")))
+                .hasSize(2)
+                .anyMatch(message -> message.contains("2022-01-18T19:09:08"))
+                .anyMatch(message -> message.contains("2022-01-20T19:09:08"))
+                .noneMatch(message -> message.contains("2022-01-19T19:09:08"));
+        assertThat(debugMessages)
+                .anyMatch(message -> message.contains("Updated leaderboard") && message.contains("realm DEFAULT")
+                        && message.contains("stars=5.0") && message.contains("stars=7.0"))
+                .anyMatch(message -> message.contains("Updated leaderboard") && message.contains("realm PPV3")
+                        && message.contains("stars=6.0") && message.contains("stars=8.0"))
+                .anyMatch(message -> message.contains("Added leaderboard") && message.contains("leaderboard 2"));
     }
 
     private ScoreFileRepository createRepository() {

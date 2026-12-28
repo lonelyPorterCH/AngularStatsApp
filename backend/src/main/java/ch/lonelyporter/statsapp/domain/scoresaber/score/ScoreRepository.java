@@ -8,7 +8,7 @@ import java.util.Optional;
 public interface ScoreRepository {
     List<Score> loadScores(String playerId, Realm realm);
 
-    int addScores(List<ScoreEvent> scoreEvents, String playerId);
+    List<ScoreEvent> addScores(List<ScoreEvent> scoreEvents, String playerId);
 
     int addScores(Map<Realm, List<ScoreRecord>> scoresByRealm, String playerId);
 

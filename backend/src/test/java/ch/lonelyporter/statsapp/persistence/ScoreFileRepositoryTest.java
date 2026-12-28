@@ -91,8 +91,8 @@ class ScoreFileRepositoryTest {
         String leaderboardBefore = Files.readString(leaderboardFile);
         ScoreEvent third = score(3).event();
 
-        assertThat(repository.addScores(List.of(first.event(), third, third), "player-1")).isEqualTo(1);
-        assertThat(repository.addScores(List.of(third), "player-1")).isZero();
+        assertThat(repository.addScores(List.of(first.event(), third, third), "player-1")).containsExactly(third);
+        assertThat(repository.addScores(List.of(third), "player-1")).isEmpty();
 
         List<ScoreEvent> saved = new ObjectMapper().readValue(tempDir.resolve("player-1.json").toFile(),
                 new TypeReference<>() {});

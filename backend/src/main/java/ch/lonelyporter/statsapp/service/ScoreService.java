@@ -94,14 +94,18 @@ public class ScoreService {
                 updateLeaderboardCopy(updatedLeaderboardPpv3, refreshedPpv3, ppv3Scores);
 
                 //3. Save new Plays and add missing ones (PPv3 is a mirror realm, so we only save default scores)
-                int added = scoreRepository.addScores(defaultScores.stream().map(ScoreRecord::event).toList(), player.id());
-                summary = summary.withPlayerUpdate(new PlayerScoreUpdate(player.id(), player.name(), added));
+                List<ScoreEvent> added = scoreRepository.addScores(defaultScores.stream().map(ScoreRecord::event).toList(), player.id());
+                logNewScores(player, defaultScores, added);
+                summary = summary.withPlayerUpdate(new PlayerScoreUpdate(player.id(), player.name(), added.size()));
             }
 
+            //4. Save refreshed leaderboards after all players have been processed
             summary = refreshMissingLeaderboards(savedDefault, updatedLeaderboardDefault, refreshedDefault, Realm.DEFAULT, summary);
             summary = refreshMissingLeaderboards(savedPpv3, updatedLeaderboardPpv3, refreshedPpv3, Realm.PPV3, summary);
             leaderboardRepository.updateLeaderboard(refreshedDefault.stream().map(updatedLeaderboardDefault::get).toList(), Realm.DEFAULT);
+            logLeaderboardChanges(savedDefault, updatedLeaderboardDefault, refreshedDefault, Realm.DEFAULT);
             leaderboardRepository.updateLeaderboard(refreshedPpv3.stream().map(updatedLeaderboardPpv3::get).toList(), Realm.PPV3);
+            logLeaderboardChanges(savedPpv3, updatedLeaderboardPpv3, refreshedPpv3, Realm.PPV3);
             return summary;
         } catch (IllegalArgumentException | IllegalStateException | RestClientException exception) {
             log.error("Full score update failed; score events may have been saved without their leaderboard metadata. "
@@ -136,7 +140,7 @@ public class ScoreService {
         leaderboardRepository.updateLeaderboard(ppv3Scores.stream().map(ScoreRecord::leaderboard).toList(), Realm.PPV3);
 
         //3. Save new Plays (PPv3 is a mirror realm, so we only save default scores)
-        return scoreRepository.addScores(defaultScores.stream().map(ScoreRecord::event).toList(), playerId);
+        return scoreRepository.addScores(defaultScores.stream().map(ScoreRecord::event).toList(), playerId).size();
     }
 
     private ScoreUpdateSummary refreshMissingLeaderboards(List<LeaderboardMetadata> saved,
@@ -270,11 +274,40 @@ public class ScoreService {
         }
     }
 
+    private static void logNewScores(Player player, List<ScoreRecord> scores, List<ScoreEvent> added) {
+        if (!log.isDebugEnabled()) {
+            return;
+        }
+        Map<ScoreEvent, ScoreRecord> records = new HashMap<>();
+        scores.forEach(score -> records.putIfAbsent(score.event(), score));
+        logNewScores(player, added.stream().map(event -> Objects.requireNonNull(records.get(event))).toList());
+    }
+
     private static void logNewScores(Player player, List<ScoreRecord> scores) {
         scores.forEach(score ->
                 log.debug("Found new score for player '{}' ({}): song '{}' (leaderboard {}), accuracy {}, set at {}",
                         player.name(), player.id(), score.leaderboard().songName(),
                         score.event().leaderboardId(), score.event().accuracy(), score.event().timeSet()));
+    }
+
+    private static void logLeaderboardChanges(List<LeaderboardMetadata> saved,
+                                              Map<LeaderboardKey, LeaderboardMetadata> updated,
+                                              Set<LeaderboardKey> refreshed, Realm realm) {
+        if (!log.isDebugEnabled()) {
+            return;
+        }
+        Map<LeaderboardKey, LeaderboardMetadata> previous = copyLeaderboards(saved);
+        for (LeaderboardKey key : refreshed) {
+            LeaderboardMetadata current = updated.get(key);
+            LeaderboardMetadata old = previous.get(key);
+            if (old == null) {
+                log.debug("Added leaderboard for song '{}' (leaderboard {}, realm {}): {}",
+                        current.songName(), current.leaderboardId(), realm, current);
+            } else if (!old.equals(current)) {
+                log.debug("Updated leaderboard for song '{}' (leaderboard {}, realm {}): {} -> {}",
+                        current.songName(), current.leaderboardId(), realm, old, current);
+            }
+        }
     }
 
     private static LeaderboardKey keyFor(LeaderboardMetadata metadata) {

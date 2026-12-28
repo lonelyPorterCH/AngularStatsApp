@@ -66,7 +66,7 @@ public class ScoreFileRepository implements ScoreRepository {
     }
 
     @Override
-    public int addScores(List<ScoreEvent> scores, String playerId) {
+    public List<ScoreEvent> addScores(List<ScoreEvent> scores, String playerId) {
         synchronized (lockFor(playerId)) {
             return saveScoreEvents(scores, playerId);
         }
@@ -93,11 +93,11 @@ public class ScoreFileRepository implements ScoreRepository {
                     leaderboardRepository.addScoreLeaderboards(metadataByRealm.get(realm), realm);
                 }
             }
-            return saveScoreEvents(events, playerId);
+            return saveScoreEvents(events, playerId).size();
         }
     }
 
-    private int saveScoreEvents(List<ScoreEvent> events, String playerId) {
+    private List<ScoreEvent> saveScoreEvents(List<ScoreEvent> events, String playerId) {
         events.forEach(ScoreFileRepository::validateScoreEvent);
         List<ScoreEvent> updatedScores = new ArrayList<>(playerScores.getOrDefault(playerId, List.of()));
         Map<EventKey, List<LocalDateTime>> existing = new HashMap<>();
@@ -117,7 +117,7 @@ public class ScoreFileRepository implements ScoreRepository {
             AtomicFileWriter.replace(storageDirectory().resolve(playerId + JSON),
                     mapper.writeValueAsBytes(updatedScores));
             playerScores.put(playerId, updatedScores);
-            return additions.size();
+            return additions;
         } catch (IOException | RuntimeException exception) {
             throw new IllegalStateException("Unable to save scores for player " + playerId, exception);
         }
