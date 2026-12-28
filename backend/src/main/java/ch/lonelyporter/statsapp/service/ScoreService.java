@@ -18,10 +18,12 @@ import java.util.*;
 public class ScoreService {
     private final ScoreRepository scoreRepository;
     private final ScoresaberApiAdapter apiAdapter;
+    private final LeaderboardRepository leaderboardRepository;
 
-    public ScoreService(ScoreRepository scoreRepository, ScoresaberApiAdapter apiAdapter) {
+    public ScoreService(ScoreRepository scoreRepository, ScoresaberApiAdapter apiAdapter, LeaderboardRepository leaderboardRepository) {
         this.scoreRepository = scoreRepository;
         this.apiAdapter = apiAdapter;
+        this.leaderboardRepository = leaderboardRepository;
     }
 
     /**
@@ -53,8 +55,35 @@ public class ScoreService {
         return scores;
     }
 
-    //TODO: what the heck is going on here? This method is way too long and does way too much. Refactor it into smaller
-    // methods that do one thing each.
+    /**
+     * Updates the scores for all tracked players with new scores since the last update.
+     * unused at the moment as part of refactoring.
+     * TODO: return List<PlayerScoreUpdate>
+     */
+    public void updateNewScores() {
+        scoreRepository.getAllPlayerIds().forEach(playerId -> {
+            Optional<LocalDateTime> mostRecentScoreDate = scoreRepository.mostRecentScoreDate(playerId);
+            updateScoresAndLeaderboards(playerId, mostRecentScoreDate.orElse(LocalDateTime.MIN));
+        });
+    }
+
+    private void updateScoresAndLeaderboards(String playerId, LocalDateTime startDate) {
+        //1. Get new Scores
+        List<ScoreRecord> defaultScores = apiAdapter.loadScores(playerId, startDate, Realm.DEFAULT);
+        List<ScoreRecord> ppv3Scores = apiAdapter.loadScores(playerId, startDate, Realm.PPV3);
+
+        //2. Save new Plays
+        scoreRepository.addScores(defaultScores.stream().map(ScoreRecord::event).toList(), playerId);
+
+        //3. Update leaderboard per realm
+        leaderboardRepository.updateLeaderboard(defaultScores.stream().map(ScoreRecord::leaderboard).toList(), Realm.DEFAULT);
+        leaderboardRepository.updateLeaderboard(ppv3Scores.stream().map(ScoreRecord::leaderboard).toList(), Realm.PPV3);
+    }
+
+    /**
+     * @deprecated complexity way too high, readability poor. Refactoring is in progress.
+     */
+    @Deprecated(forRemoval = true, since = "2.7.4")
     public ScoreUpdateSummary updateAllScores(List<Player> trackedPlayers, boolean refreshLeaderboardStars) {
         List<Player> players = trackedPlayers.stream()
                 .sorted(Comparator.comparing(Player::id))

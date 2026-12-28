@@ -66,6 +66,13 @@ public class ScoreFileRepository implements ScoreRepository {
     }
 
     @Override
+    public void addScores(List<ScoreEvent> scores, String playerId) {
+        synchronized (lockFor(playerId)) {
+            saveScoreEvents(scores, playerId);
+        }
+    }
+
+    @Override
     public int addScores(Map<Realm, List<ScoreRecord>> scoresByRealm, String playerId) {
         synchronized (lockFor(playerId)) {
             List<ScoreEvent> events = new ArrayList<>();
@@ -87,29 +94,34 @@ public class ScoreFileRepository implements ScoreRepository {
                         persistNewLeaderboards(metadataByRealm.get(realm), realm);
                     }
                 }
-                List<ScoreEvent> updatedScores = new ArrayList<>(playerScores.getOrDefault(playerId, List.of()));
-                Map<EventKey, List<LocalDateTime>> existing = new HashMap<>();
-                updatedScores.forEach(event -> existing.computeIfAbsent(eventKey(event), ignored -> new ArrayList<>())
-                        .add(event.timeSet()));
-                List<ScoreEvent> additions = events.stream().filter(event -> {
-                    List<LocalDateTime> times = existing.computeIfAbsent(eventKey(event), ignored -> new ArrayList<>());
-                    boolean duplicate = times.stream().anyMatch(time -> time.equals(event.timeSet())
-                            || time.getNano() == 0 || event.timeSet().getNano() == 0);
-                    if (!duplicate) {
-                        times.add(event.timeSet());
-                    }
-                    return !duplicate;
-                }).toList();
-                updatedScores.addAll(additions);
-                try {
-                    AtomicFileWriter.replace(storageDirectory().resolve(playerId + JSON),
-                            mapper.writeValueAsBytes(updatedScores));
-                    playerScores.put(playerId, updatedScores);
-                    return additions.size();
-                } catch (IOException | RuntimeException exception) {
-                    throw new IllegalStateException("Unable to save scores for player " + playerId, exception);
-                }
+                return saveScoreEvents(events, playerId);
             }
+        }
+    }
+
+    private int saveScoreEvents(List<ScoreEvent> events, String playerId) {
+        events.forEach(ScoreFileRepository::validateScoreEvent);
+        List<ScoreEvent> updatedScores = new ArrayList<>(playerScores.getOrDefault(playerId, List.of()));
+        Map<EventKey, List<LocalDateTime>> existing = new HashMap<>();
+        updatedScores.forEach(event -> existing.computeIfAbsent(eventKey(event), ignored -> new ArrayList<>())
+                .add(event.timeSet()));
+        List<ScoreEvent> additions = events.stream().filter(event -> {
+            List<LocalDateTime> times = existing.computeIfAbsent(eventKey(event), ignored -> new ArrayList<>());
+            boolean duplicate = times.stream().anyMatch(time -> time.equals(event.timeSet())
+                    || time.getNano() == 0 || event.timeSet().getNano() == 0);
+            if (!duplicate) {
+                times.add(event.timeSet());
+            }
+            return !duplicate;
+        }).toList();
+        updatedScores.addAll(additions);
+        try {
+            AtomicFileWriter.replace(storageDirectory().resolve(playerId + JSON),
+                    mapper.writeValueAsBytes(updatedScores));
+            playerScores.put(playerId, updatedScores);
+            return additions.size();
+        } catch (IOException | RuntimeException exception) {
+            throw new IllegalStateException("Unable to save scores for player " + playerId, exception);
         }
     }
 

@@ -26,6 +26,8 @@ class ScoreServiceTest {
     private ScoreRepository scoreRepository;
     @Mock
     private ScoresaberApiAdapter apiAdapter;
+    @Mock
+    private LeaderboardRepository leaderboardRepository;
 
     @BeforeEach
     void stubOtherRealm() {
@@ -45,7 +47,7 @@ class ScoreServiceTest {
         when(scoreRepository.loadScores("123", Realm.DEFAULT)).thenReturn(List.of(played));
         when(apiAdapter.getMaps(7, 7.5, Realm.DEFAULT)).thenReturn(List.of(sameLeaderboard, otherDifficulty));
 
-        assertThat(new ScoreService(scoreRepository, apiAdapter).getUnplayedScoresBetweenStars(7, 7.5, "123", Realm.DEFAULT))
+        assertThat(new ScoreService(scoreRepository, apiAdapter, leaderboardRepository).getUnplayedScoresBetweenStars(7, 7.5, "123", Realm.DEFAULT))
                 .containsExactly(otherDifficulty);
     }
 
@@ -57,13 +59,13 @@ class ScoreServiceTest {
         when(scoreRepository.getAllPlayerIds()).thenReturn(List.of("123"));
         when(scoreRepository.loadScores("123", Realm.DEFAULT)).thenReturn(List.of(played));
         when(apiAdapter.getMaps(7, 7.5, Realm.PPV3)).thenReturn(List.of(map));
-        assertThat(new ScoreService(scoreRepository, apiAdapter)
+        assertThat(new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
                 .getUnplayedScoresBetweenStars(7, 7.5, "123", Realm.PPV3)).isEmpty();
     }
 
     @Test
     void unplayedRejectsUntrackedPlayers() {
-        var service = new ScoreService(scoreRepository, apiAdapter);
+        var service = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository);
         assertThatThrownBy(() -> service.getUnplayedScoresBetweenStars(7, 8, "123", Realm.DEFAULT))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class).hasMessageContaining("404");
         verifyNoInteractions(apiAdapter);
@@ -73,7 +75,7 @@ class ScoreServiceTest {
     void topScoresAreFetchedLiveOnEveryCallWithoutTouchingStorage() {
         var top = new TopScore(1, "hash", LocalDateTime.of(2026, 1, 1, 12, 0));
         when(apiAdapter.loadTopScores("123", Realm.DEFAULT)).thenReturn(List.of(top)).thenReturn(List.of());
-        ScoreService service = new ScoreService(scoreRepository, apiAdapter);
+        ScoreService service = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository);
         assertThat(service.getTopScores("123", Realm.DEFAULT)).containsExactly(top);
         assertThat(service.getTopScores("123", Realm.DEFAULT)).isEmpty();
         verify(apiAdapter, times(2)).loadTopScores("123", Realm.DEFAULT);
@@ -82,7 +84,7 @@ class ScoreServiceTest {
 
     @Test
     void topScoresReportUpstreamErrors() {
-        ScoreService service = new ScoreService(scoreRepository, apiAdapter);
+        ScoreService service = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository);
         when(apiAdapter.loadTopScores("123", Realm.DEFAULT)).thenThrow(new org.springframework.web.client.RestClientException("Unavailable"));
         assertThatThrownBy(() -> service.getTopScores("123", Realm.DEFAULT))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
@@ -110,7 +112,7 @@ class ScoreServiceTest {
         when(scoreRepository.loadScores(first.id(), Realm.DEFAULT)).thenReturn(List.of(
                 new Score("song", "mapper", 6, 99, 1475, 1, scoreDate, "hash", null, false)));
 
-        ScoreUpdateSummary summary = new ScoreService(scoreRepository, apiAdapter)
+        ScoreUpdateSummary summary = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
                 .updateAllScores(List.of(second, first), true);
 
         assertThat(summary.players()).containsExactly(
@@ -144,7 +146,7 @@ class ScoreServiceTest {
         when(scoreRepository.loadScores(player.id(), Realm.DEFAULT)).thenReturn(List.of(
                 new Score("old song", "mapper", 6, 90, 1, 1, latest.minusDays(1), "old", null, false)));
 
-        var summary = new ScoreService(scoreRepository, apiAdapter).updateAllScores(List.of(player), true);
+        var summary = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository).updateAllScores(List.of(player), true);
 
         assertThat(summary.players()).containsExactly(new PlayerScoreUpdate(player.id(), "First", 1));
         verify(scoreRepository).addScores(Map.of(Realm.DEFAULT, List.of(older, boundary, newer), Realm.PPV3, List.of()), player.id());
@@ -155,7 +157,7 @@ class ScoreServiceTest {
     void refreshRetainsAndReportsUnrankedCachedLeaderboard() {
         Player player = new Player("player-1", "First", "CH", 1);
         List<Player> players = List.of(player);
-        ScoreService scoreService = new ScoreService(scoreRepository, apiAdapter);
+        ScoreService scoreService = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository);
         LeaderboardMetadata cached = new LeaderboardMetadata(1, "hash", "song", "mapper", 6, null);
 
         when(scoreRepository.mostRecentScoreDate(player.id())).thenReturn(Optional.empty());
@@ -186,7 +188,7 @@ class ScoreServiceTest {
                         "hash", null, false)));
         when(apiAdapter.findRankedLeaderboard(1, Realm.DEFAULT)).thenReturn(Optional.of(current));
 
-        var summary = new ScoreService(scoreRepository, apiAdapter).updateAllScores(List.of(player), true);
+        var summary = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository).updateAllScores(List.of(player), true);
         assertThat(summary.leaderboardsSkipped()).isZero();
         assertThat(summary.leaderboardsChecked()).isEqualTo(1);
         assertThat(summary.leaderboardsChanged()).isEqualTo(1);
@@ -205,7 +207,7 @@ class ScoreServiceTest {
         when(apiAdapter.findRankedLeaderboard(1, Realm.DEFAULT))
                 .thenThrow(new org.springframework.web.client.RestClientException("Unavailable"));
 
-        assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter).updateAllScores(List.of(player), true))
+        assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter, leaderboardRepository).updateAllScores(List.of(player), true))
                 .isInstanceOf(org.springframework.web.client.RestClientException.class);
         verify(scoreRepository, never()).refreshLeaderboardMetadata(anyList(), any());
     }
@@ -218,7 +220,7 @@ class ScoreServiceTest {
         when(apiAdapter.loadScores(player.id(), Realm.DEFAULT)).thenReturn(List.of());
         when(scoreRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(unreferenced));
 
-        var summary = new ScoreService(scoreRepository, apiAdapter).updateAllScores(List.of(player), true);
+        var summary = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository).updateAllScores(List.of(player), true);
 
         assertThat(summary.leaderboardsChecked()).isZero();
         verify(scoreRepository).refreshLeaderboardMetadata(List.of(), Realm.DEFAULT);
@@ -232,7 +234,7 @@ class ScoreServiceTest {
         when(scoreRepository.mostRecentScoreDate(player.id())).thenReturn(Optional.of(latest));
         when(apiAdapter.loadScores(player.id(), latest, Realm.DEFAULT)).thenReturn(newScores);
 
-        ScoreUpdateSummary summary = new ScoreService(scoreRepository, apiAdapter)
+        ScoreUpdateSummary summary = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository)
                 .updateAllScores(List.of(player), false);
 
         assertThat(summary.players()).containsExactly(new PlayerScoreUpdate(player.id(), "First", 0));
@@ -253,7 +255,7 @@ class ScoreServiceTest {
         ScoreRecord score = new ScoreRecord(new ScoreEvent(1, date, 1, 90, "hash", false), metadata);
         doReturn(List.of()).when(apiAdapter).loadScores(player.id(), Realm.DEFAULT);
         doReturn(List.of(score)).when(apiAdapter).loadScores(player.id(), Realm.PPV3);
-        new ScoreService(scoreRepository, apiAdapter).updateAllScores(List.of(player), true);
+        new ScoreService(scoreRepository, apiAdapter, leaderboardRepository).updateAllScores(List.of(player), true);
         verify(scoreRepository).addScores(Map.of(Realm.DEFAULT, List.of(), Realm.PPV3, List.of(score)), player.id());
         verify(scoreRepository).refreshLeaderboardMetadata(List.of(metadata), Realm.PPV3);
     }
@@ -267,7 +269,7 @@ class ScoreServiceTest {
         when(apiAdapter.loadScores(player.id(), latest, Realm.PPV3))
                 .thenThrow(new org.springframework.web.client.RestClientException("Unavailable"));
 
-        assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter).updateAllScores(List.of(player), false))
+        assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter, leaderboardRepository).updateAllScores(List.of(player), false))
                 .isInstanceOf(org.springframework.web.client.RestClientException.class);
         verify(scoreRepository, never()).addScores(anyMap(), anyString());
     }
@@ -275,7 +277,7 @@ class ScoreServiceTest {
     @Test
     void scoresOnlyStartsFromBeginningWhenPlayerHasNoSavedScores() {
         Player player = new Player("player-1", "First", "CH", 1);
-        new ScoreService(scoreRepository, apiAdapter).updateAllScores(List.of(player), false);
+        new ScoreService(scoreRepository, apiAdapter, leaderboardRepository).updateAllScores(List.of(player), false);
         verify(apiAdapter).loadScores(player.id(), LocalDateTime.MIN, Realm.DEFAULT);
         verify(apiAdapter).loadScores(player.id(), LocalDateTime.MIN, Realm.PPV3);
     }

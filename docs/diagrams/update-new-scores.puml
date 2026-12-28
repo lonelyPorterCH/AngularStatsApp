@@ -1,0 +1,36 @@
+@startuml
+title Update new scores
+
+participant "ScoreService" as Service
+participant "ScoresaberApiAdapter" as Adapter
+participant "ScoreRepository" as Scores
+participant "LeaderboardRepository" as Leaderboards
+
+-> Service : updateNewScores()
+activate Service
+
+Service -> Scores : getAllPlayerIds()
+activate Scores
+Scores --> Service : player IDs
+deactivate Scores
+
+loop For each tracked player
+    Service -> Adapter : loadScores()
+    activate Adapter
+    Adapter --> Service : all Scores after given Date
+    deactivate Adapter
+
+    Service -> Scores : addScores()
+    activate Scores
+    Scores --> Service
+    deactivate Scores
+
+    Service -> Leaderboards : updateLeaderboard()
+    activate Leaderboards
+    Leaderboards --> Service
+    deactivate Leaderboards
+end
+
+deactivate Service
+
+@enduml

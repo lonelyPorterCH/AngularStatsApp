@@ -259,7 +259,7 @@ class ScoreFileRepositoryFormatTest {
         when(api.findRankedLeaderboard(420813, Realm.DEFAULT)).thenReturn(Optional.empty());
         when(api.findRankedLeaderboard(378371, Realm.DEFAULT)).thenReturn(Optional.empty());
 
-        var summary = new ScoreService(repository, api)
+        var summary = new ScoreService(repository, api, mock(ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardRepository.class))
                 .updateAllScores(List.of(new Player("player-1", "Player", "CH", 1)), true);
 
         assertThat(summary.leaderboardsSkipped()).isEqualTo(2);

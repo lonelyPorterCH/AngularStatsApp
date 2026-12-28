@@ -8,6 +8,7 @@ import ch.lonelyporter.statsapp.integration.scoresaber.ScoresProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -75,6 +76,56 @@ class ScoreFileRepositoryTest {
 
         assertThat(repository.loadScores("player-1", Realm.DEFAULT)).isEmpty();
         assertThat(Files.readString(scoreDirectory.resolve("existing"))).isEqualTo("keep");
+    }
+
+    @Test
+    void eventOnlyUpdatesAppendAndDeduplicateWithoutChangingLeaderboardFiles() throws Exception {
+        ScoreFileRepository repository = createRepository();
+        ScoreRecord first = score(1);
+        ScoreRecord second = score(2);
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(first, second)), "player-1");
+        Path leaderboardFile = tempDir.resolve("realms").resolve("Default.json");
+        String leaderboardBefore = Files.readString(leaderboardFile);
+        ScoreEvent third = score(3).event();
+
+        repository.addScores(List.of(first.event(), third, third), "player-1");
+
+        List<ScoreEvent> saved = new ObjectMapper().readValue(tempDir.resolve("player-1.json").toFile(),
+                new TypeReference<>() {});
+        assertThat(saved).containsExactly(first.event(), second.event(), third);
+        assertThat(repository.mostRecentScoreDate("player-1")).contains(third.timeSet());
+        assertThat(Files.readString(leaderboardFile)).isEqualTo(leaderboardBefore);
+        assertThat(Files.exists(tempDir.resolve("realms").resolve("PPv3.json"))).isFalse();
+
+        repository.refreshLeaderboardMetadata(List.of(score(3).leaderboard()), Realm.DEFAULT);
+        ScoreFileRepository reloaded = createRepository();
+        reloaded.readScores();
+        assertThat(reloaded.loadScores("player-1", Realm.DEFAULT)).hasSize(3);
+    }
+
+    @Test
+    void eventOnlyUpdateRejectsInvalidEventsWithoutWriting() {
+        ScoreFileRepository repository = createRepository();
+        ScoreEvent invalid = new ScoreEvent(2, null, 2, 100, "hash-2", false);
+
+        assertThatThrownBy(() -> repository.addScores(List.of(score(1).event(), invalid), "player-1"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(Files.exists(tempDir.resolve("player-1.json"))).isFalse();
+        assertThat(repository.getAllPlayerIds()).isEmpty();
+    }
+
+    @Test
+    void eventOnlyFailedWriteDoesNotUpdateMemory() throws Exception {
+        Path scoreDirectory = Files.createDirectory(tempDir.resolve("player-1.json"));
+        Files.writeString(scoreDirectory.resolve("existing"), "keep");
+        ScoreFileRepository repository = createRepository();
+
+        assertThatThrownBy(() -> repository.addScores(List.of(score(1).event()), "player-1"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Unable to save scores");
+        assertThat(repository.getAllPlayerIds()).isEmpty();
+        assertThat(Files.readString(scoreDirectory.resolve("existing"))).isEqualTo("keep");
+        assertThat(Files.exists(tempDir.resolve("realms"))).isFalse();
     }
 
     private ScoreFileRepository createRepository() {
