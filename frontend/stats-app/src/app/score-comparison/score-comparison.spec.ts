@@ -110,13 +110,15 @@ describe('ScoreComparison player registration', () => {
     const fixture = TestBed.createComponent(ScoreComparison);
     fixture.componentInstance.selectedPlayer = player.id;
     fixture.detectChanges();
-    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.unplayed-playlist-section button');
-    expect(button.textContent).toContain('Unplayed playlist');
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector(
+      '.comparison-controls__actions button[aria-controls="unplayed-playlist-options"]');
+    expect(button.textContent).toContain('Show unplayed playlist options');
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(fixture.nativeElement.querySelector('.unplayed-playlist')).toBeNull();
     button.click();
     fixture.detectChanges();
     expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(button.textContent).toContain('Hide unplayed playlist options');
     expect(fixture.nativeElement.querySelector('.unplayed-playlist')).not.toBeNull();
     button.click();
     fixture.detectChanges();
@@ -225,6 +227,45 @@ describe('ScoreComparison player registration', () => {
     expect(service.getScores).toHaveBeenCalledWith(player.id, 'DEFAULT');
     expect(component.addPlayerForm.controls.playerId.value).toBe('');
     expect(component.addingPlayer()).toBe(false);
+  });
+
+  it('shows the add-player form from the last player dropdown option', () => {
+    service.getPlayers.mockReturnValue(new Subject<Player[]>());
+    const fixture = TestBed.createComponent(ScoreComparison);
+    fixture.componentInstance.players.set([player]);
+    fixture.componentInstance.selectedPlayer = player.id;
+    fixture.componentInstance.playerDropdownSelection = player.id;
+    fixture.detectChanges();
+
+    const playerSelect = fixture.nativeElement.querySelector('.comparison-controls select') as HTMLSelectElement;
+    expect(playerSelect.options[playerSelect.options.length - 1].textContent).toBe('Add player');
+    playerSelect.value = fixture.componentInstance.addPlayerOption;
+    playerSelect.dispatchEvent(new Event('change', {bubbles: true}));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.showAddPlayer()).toBe(true);
+    expect(fixture.componentInstance.selectedPlayer).toBe(player.id);
+    expect(fixture.nativeElement.querySelector('.add-player')).not.toBeNull();
+    fixture.destroy();
+  });
+
+  it('places score update buttons inside the controls panel', () => {
+    service.getPlayers.mockReturnValue(new Subject<Player[]>());
+    const fixture = TestBed.createComponent(ScoreComparison);
+    fixture.componentInstance.players.set([player]);
+    fixture.componentInstance.selectedPlayer = player.id;
+    fixture.componentInstance.playerDropdownSelection = player.id;
+    fixture.detectChanges();
+
+    const controls = fixture.nativeElement.querySelector('.comparison-controls');
+    const footer = controls.querySelector('.comparison-controls__footer');
+    expect(footer.querySelector('.highlight-options')).not.toBeNull();
+    const actions = footer.querySelector('.comparison-controls__actions');
+    expect(actions).not.toBeNull();
+    expect(actions.firstElementChild).toBe(actions.querySelector('[aria-controls="unplayed-playlist-options"]'));
+    expect(actions.textContent).toContain('Show unplayed playlist options');
+    expect(fixture.nativeElement.querySelector('.comparison-page__header')).toBeNull();
+    fixture.destroy();
   });
 
   it('rejects invalid and duplicate ids without an API call', () => {

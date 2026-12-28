@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.6] - 2026-12-28
+
+### Changed
+
+- Move the add-player entry point to the bottom of the player dropdown and show the ID form when selected; remove descriptive header text from the score comparison page.
+- Display the “Highlight top 10” checkbox alongside “Highlight NF scores”.
+- Move score update and unplayed playlist options buttons into the controls panel alongside the highlight checkboxes.
+
 ## [2.7.5] - 2026-12-28
 
 ### Added

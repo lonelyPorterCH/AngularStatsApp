@@ -48,36 +48,8 @@
   right: 8px;
 }
 
-.comparison-page__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 24px;
-  margin-bottom: 28px;
-}
-
-.comparison-page__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.eyebrow {
-  margin: 0 0 8px;
-  color: var(--mat-sys-primary);
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-h2, p {
+p {
   margin-top: 0;
-}
-
-.comparison-page__header p:last-child {
-  color: var(--mat-sys-on-surface-variant);
 }
 
 .add-player {
@@ -115,6 +87,23 @@ h2, p {
   border-radius: 4px;
 }
 
+.comparison-controls__footer {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.comparison-controls__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
 label {
   display: grid;
   gap: 6px;
@@ -139,8 +128,10 @@ label {
 }
 
 .highlight-options {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
 }
 
 .unplayed-playlist-section {
@@ -219,14 +210,6 @@ input:focus-visible {
 @media (max-width: 700px) {
   .comparison-page {
     padding: 20px 16px 32px;
-  }
-
-  .comparison-page__header {
-    flex-direction: column;
-  }
-
-  .comparison-page__actions {
-    justify-content: flex-start;
   }
 
   .comparison-controls {

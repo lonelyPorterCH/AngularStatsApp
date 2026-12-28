@@ -21,6 +21,9 @@ export class ScoreComparison implements OnInit, OnDestroy {
   chartNames = signal<Record<string, string>>({});
   scores = signal<Record<string, Score[]>>({});
   selectedPlayer = '';
+  playerDropdownSelection = '';
+  readonly addPlayerOption = '__add_player__';
+  readonly showAddPlayer = signal(false);
   selectedOtherPlayer = '';
   selectedRealm: Realm = 'DEFAULT';
   selectedOtherRealm: Realm = 'PPV3';
@@ -149,6 +152,8 @@ export class ScoreComparison implements OnInit, OnDestroy {
         this.playerNames.update(names => ({...names, [player.id]: player.name}));
         this.selectedOtherPlayer ||= this.selectedPlayer || player.id;
         this.selectedPlayer = player.id;
+        this.playerDropdownSelection = player.id;
+        this.showAddPlayer.set(false);
         this.addPlayerForm.reset();
         this.loadComparison();
       },
@@ -160,6 +165,25 @@ export class ScoreComparison implements OnInit, OnDestroy {
       },
       complete: () => this.addingPlayer.set(false)
     });
+  }
+
+  onPlayerSelectionChange(playerId: string): void {
+    if (playerId === this.addPlayerOption) {
+      this.showAddPlayer.set(true);
+      this.addPlayerError.set('');
+      return;
+    }
+    this.selectedPlayer = playerId;
+    this.showAddPlayer.set(false);
+    this.addPlayerError.set('');
+    this.loadComparison();
+  }
+
+  cancelAddPlayer(): void {
+    this.showAddPlayer.set(false);
+    this.playerDropdownSelection = this.selectedPlayer;
+    this.addPlayerError.set('');
+    this.addPlayerForm.reset();
   }
 
   loadComparison(): void {
@@ -280,6 +304,7 @@ export class ScoreComparison implements OnInit, OnDestroy {
         this.players.set(players);
         this.playerNames.set(Object.fromEntries(players.map(player => [player.id, player.name])));
         this.selectedPlayer = players[0]?.id ?? '';
+        this.playerDropdownSelection = this.selectedPlayer;
         this.selectedOtherPlayer = players[1]?.id ?? players[0]?.id ?? '';
         this.loading.set(false);
         this.loadComparison();

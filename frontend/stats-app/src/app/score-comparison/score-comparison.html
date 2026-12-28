@@ -1,22 +1,4 @@
 <section class="comparison-page">
-  <header class="comparison-page__header">
-    <div>
-      <p class="eyebrow">Additional Stats</p>
-      <h2>Beat Saber scores</h2>
-      <p>Track ranked results, compare players, or compare realms.</p>
-    </div>
-    <div class="comparison-page__actions">
-      <button matButton="outlined" (click)="refreshScores(false)" [disabled]="refreshing() || generatingPlaylist() || !players().length">
-        <mat-icon>sync</mat-icon>
-        {{ refreshing() ? 'Updating...' : 'Update scores only' }}
-      </button>
-      <button matButton="filled" (click)="refreshScores(true)" [disabled]="refreshing() || generatingPlaylist() || !players().length">
-        <mat-icon>refresh</mat-icon>
-        {{ refreshing() ? 'Updating...' : 'Update everything' }}
-      </button>
-    </div>
-  </header>
-
   @if (updateSummary(); as summary) {
     <div class="update-summary-backdrop">
       <dialog class="update-summary" open aria-modal="true" aria-labelledby="update-summary-title">
@@ -43,31 +25,15 @@
     </div>
   }
 
-  <form class="add-player" [formGroup]="addPlayerForm" (ngSubmit)="addPlayer()" [attr.aria-busy]="addingPlayer()">
-    <label for="scoresaber-player-id">ScoreSaber player ID
-      <input id="scoresaber-player-id" type="text" inputmode="numeric" autocomplete="off"
-             formControlName="playerId" [readonly]="addingPlayer()" aria-describedby="add-player-feedback"
-             [attr.aria-invalid]="addPlayerForm.controls.playerId.touched && addPlayerForm.controls.playerId.invalid">
-    </label>
-    <button matButton="filled" type="submit" [disabled]="addingPlayer() || loading()">
-      <mat-icon>person_add</mat-icon>
-      {{ addingPlayer() ? 'Adding...' : 'Add player' }}
-    </button>
-    <div id="add-player-feedback" class="add-player__feedback" aria-live="polite">
-      @if (addPlayerError()) {
-        <p class="error" role="alert">{{ addPlayerError() }}</p>
-      } @else if (addPlayerForm.controls.playerId.touched && addPlayerForm.controls.playerId.invalid) {
-        <p class="error">Enter a numeric ScoreSaber player ID (up to 20 digits).</p>
-      }
-    </div>
-  </form>
-
   <div class="comparison-controls">
     <label>Player
-      <select [(ngModel)]="selectedPlayer" (ngModelChange)="loadComparison()">
+      <select [(ngModel)]="playerDropdownSelection" (ngModelChange)="onPlayerSelectionChange($event)"
+              [disabled]="addingPlayer()">
+        <option value="" disabled>Select a player</option>
         @for (player of players(); track player.id) {
           <option [value]="player.id">{{ player.name }} ({{ player.id }})</option>
         }
+        <option [value]="addPlayerOption">Add player</option>
       </select>
     </label>
     <label>Realm
@@ -109,27 +75,64 @@
         <input type="checkbox" [(ngModel)]="sharedSongsOnly">
         Only shared songs (same difficulty)
       </label>
-    } @else {
-      <div class="highlight-options">
-        <label class="compare-toggle">
-          <input type="checkbox" [(ngModel)]="highlightNoFail">
-          Highlight NF scores
-        </label>
-        <label class="compare-toggle">
-          <input type="checkbox" [(ngModel)]="highlightTopScores" (ngModelChange)="refreshTopScores()">
-          Highlight top 10
-        </label>
-      </div>
     }
+    <div class="comparison-controls__footer">
+      @if (!compareMode) {
+        <div class="highlight-options">
+          <label class="compare-toggle">
+            <input type="checkbox" [(ngModel)]="highlightNoFail">
+            Highlight NF scores
+          </label>
+          <label class="compare-toggle">
+            <input type="checkbox" [(ngModel)]="highlightTopScores" (ngModelChange)="refreshTopScores()">
+            Highlight top 10
+          </label>
+        </div>
+      }
+      <div class="comparison-controls__actions">
+        @if (!compareMode && selectedPlayer) {
+          <button matButton="outlined" type="button" [disabled]="generatingPlaylist()"
+                  [attr.aria-expanded]="showPlaylistOptions()" aria-controls="unplayed-playlist-options"
+                  (click)="showPlaylistOptions.set(!showPlaylistOptions())">
+            {{ showPlaylistOptions() ? 'Hide unplayed playlist options' : 'Show unplayed playlist options' }}
+          </button>
+        }
+        <button matButton="outlined" (click)="refreshScores(false)" [disabled]="refreshing() || generatingPlaylist() || !players().length">
+          <mat-icon>sync</mat-icon>
+          {{ refreshing() ? 'Updating...' : 'Update scores only' }}
+        </button>
+        <button matButton="filled" (click)="refreshScores(true)" [disabled]="refreshing() || generatingPlaylist() || !players().length">
+          <mat-icon>refresh</mat-icon>
+          {{ refreshing() ? 'Updating...' : 'Update everything' }}
+        </button>
+      </div>
+    </div>
   </div>
+
+  @if (showAddPlayer()) {
+    <form class="add-player" [formGroup]="addPlayerForm" (ngSubmit)="addPlayer()" [attr.aria-busy]="addingPlayer()">
+      <label for="scoresaber-player-id">ScoreSaber player ID
+        <input id="scoresaber-player-id" type="text" inputmode="numeric" autocomplete="off"
+               formControlName="playerId" [readonly]="addingPlayer()" aria-describedby="add-player-feedback"
+               [attr.aria-invalid]="addPlayerForm.controls.playerId.touched && addPlayerForm.controls.playerId.invalid">
+      </label>
+      <button matButton="filled" type="submit" [disabled]="addingPlayer() || loading()">
+        <mat-icon>person_add</mat-icon>
+        {{ addingPlayer() ? 'Adding...' : 'Add player' }}
+      </button>
+      <button matButton="text" type="button" [disabled]="addingPlayer()" (click)="cancelAddPlayer()">Cancel</button>
+      <div id="add-player-feedback" class="add-player__feedback" aria-live="polite">
+        @if (addPlayerError()) {
+          <p class="error" role="alert">{{ addPlayerError() }}</p>
+        } @else if (addPlayerForm.controls.playerId.touched && addPlayerForm.controls.playerId.invalid) {
+          <p class="error">Enter a numeric ScoreSaber player ID (up to 20 digits).</p>
+        }
+      </div>
+    </form>
+  }
 
   @if (!compareMode && selectedPlayer) {
     <div class="unplayed-playlist-section">
-      <button matButton="outlined" type="button" [disabled]="generatingPlaylist()"
-              [attr.aria-expanded]="showPlaylistOptions()" aria-controls="unplayed-playlist-options"
-              (click)="showPlaylistOptions.set(!showPlaylistOptions())">
-        {{ showPlaylistOptions() ? 'Hide playlist options' : 'Unplayed playlist' }}
-      </button>
       <div id="unplayed-playlist-options">
         @if (showPlaylistOptions()) {
           <form #playlistFormElement class="unplayed-playlist" [formGroup]="playlistForm"
