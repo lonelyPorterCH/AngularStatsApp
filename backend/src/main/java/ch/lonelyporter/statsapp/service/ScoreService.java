@@ -125,6 +125,33 @@ public class ScoreService {
         }
     }
 
+    /**
+     * Retrieves a list of unplayed scores for a player within the specified star range and realm.
+     *
+     * @param minStars the minimum star rating of the scores to retrieve
+     * @param maxStars the maximum star rating of the scores to retrieve
+     * @param playerId the ID of the player
+     * @param realm    the realm to search for unplayed scores
+     * @return a list of unplayed leaderboard metadata within the specified star range and realm
+     */
+    public List<LeaderboardMetadata> getUnplayedScoresBetweenStars(double minStars, double maxStars, String playerId, Realm realm) {
+        if (!scoreRepository.getAllPlayerIds().contains(playerId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Player is not tracked");
+        }
+        Set<LeaderboardKey> played = Arrays.stream(Realm.values())
+                .flatMap(scoreRealm -> scoreRepository.loadScores(playerId, scoreRealm).stream())
+                .map(score -> new LeaderboardKey(score.leaderboardId(), score.songHash().toUpperCase(Locale.ROOT)))
+                .collect(java.util.stream.Collectors.toSet());
+        try {
+            return apiAdapter.getMaps(minStars, maxStars, realm).stream()
+                    .filter(map -> !played.contains(new LeaderboardKey(map.leaderboardId(),
+                            map.songHash().toUpperCase(Locale.ROOT))))
+                    .toList();
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not load maps from ScoreSaber", exception);
+        }
+    }
+
     private static Map<LeaderboardKey, LeaderboardMetadata> copyLeaderboards(List<LeaderboardMetadata> leaderboards) {
         Map<LeaderboardKey, LeaderboardMetadata> copy = new LinkedHashMap<>();
         leaderboards.forEach(metadata -> copy.put(keyFor(metadata), metadata));
@@ -252,24 +279,6 @@ public class ScoreService {
             leaderboardRepository.refreshScoreLeaderboards(new ArrayList<>(refreshedLeaderboards.values()), realm);
         }
         return new ScoreUpdateSummary(playerUpdates, true, changedStars, checked, skipped);
-    }
-
-    public List<LeaderboardMetadata> getUnplayedScoresBetweenStars(double minStars, double maxStars, String playerId, Realm realm) {
-        if (!scoreRepository.getAllPlayerIds().contains(playerId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Player is not tracked");
-        }
-        Set<LeaderboardKey> played = Arrays.stream(Realm.values())
-                .flatMap(scoreRealm -> scoreRepository.loadScores(playerId, scoreRealm).stream())
-                .map(score -> new LeaderboardKey(score.leaderboardId(), score.songHash().toUpperCase(Locale.ROOT)))
-                .collect(java.util.stream.Collectors.toSet());
-        try {
-            return apiAdapter.getMaps(minStars, maxStars, realm).stream()
-                    .filter(map -> !played.contains(new LeaderboardKey(map.leaderboardId(),
-                            map.songHash().toUpperCase(Locale.ROOT))))
-                    .toList();
-        } catch (RestClientException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not load maps from ScoreSaber", exception);
-        }
     }
 
     private static void logNewScores(Player player, List<ScoreRecord> scores, List<ScoreEvent> added) {
