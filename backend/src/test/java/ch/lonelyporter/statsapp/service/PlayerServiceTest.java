@@ -3,6 +3,7 @@ package ch.lonelyporter.statsapp.service;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
 import ch.lonelyporter.statsapp.domain.scoresaber.player.PlayerRepository;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardRepository;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRepository;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresaberApiAdapter;
@@ -17,7 +18,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,11 +34,13 @@ class PlayerServiceTest {
     private ScoreRepository scoreRepository;
     @Mock
     private ScoresaberApiAdapter apiAdapter;
+    @Mock
+    private LeaderboardRepository leaderboardRepository;
     private PlayerService service;
 
     @BeforeEach
     void setUp() {
-        service = new PlayerService(playerRepository, scoreRepository, apiAdapter);
+        service = new PlayerService(playerRepository, scoreRepository, apiAdapter, leaderboardRepository);
     }
 
     @Test
@@ -52,7 +54,10 @@ class PlayerServiceTest {
         assertThat(service.addPlayer(PLAYER_ID)).isEqualTo(player);
 
         verify(playerRepository).savePlayer(player);
-        verify(scoreRepository).addScores(Map.of(Realm.DEFAULT, scores, Realm.PPV3, List.of()), PLAYER_ID);
+        var order = inOrder(leaderboardRepository, scoreRepository);
+        order.verify(leaderboardRepository).updateLeaderboard(List.of(scores.getFirst().leaderboard()), Realm.DEFAULT);
+        order.verify(leaderboardRepository).updateLeaderboard(List.of(), Realm.PPV3);
+        order.verify(scoreRepository).addScores(List.of(scores.getFirst().event()), PLAYER_ID);
         verify(apiAdapter).loadScores(PLAYER_ID, LocalDateTime.MIN, Realm.PPV3);
     }
 
@@ -64,7 +69,9 @@ class PlayerServiceTest {
         service.addPlayer(PLAYER_ID);
 
         verify(playerRepository).savePlayer(player);
-        verify(scoreRepository).addScores(Map.of(Realm.DEFAULT, List.of(), Realm.PPV3, List.of()), PLAYER_ID);
+        verify(leaderboardRepository).updateLeaderboard(List.of(), Realm.DEFAULT);
+        verify(leaderboardRepository).updateLeaderboard(List.of(), Realm.PPV3);
+        verify(scoreRepository).addScores(List.of(), PLAYER_ID);
     }
 
     @Test
@@ -75,7 +82,8 @@ class PlayerServiceTest {
         assertThat(service.addPlayer(PLAYER_ID)).isEqualTo(player);
 
         verifyNoInteractions(apiAdapter);
-        verify(scoreRepository, never()).addScores(anyMap(), anyString());
+        verify(scoreRepository, never()).addScores(anyList(), anyString());
+        verifyNoInteractions(leaderboardRepository);
         verify(playerRepository, never()).savePlayer(any());
     }
 
@@ -88,7 +96,8 @@ class PlayerServiceTest {
         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         verifyNoInteractions(playerRepository);
         verify(apiAdapter, never()).loadScores(anyString(), any(), any());
-        verify(scoreRepository, never()).addScores(anyMap(), anyString());
+        verify(scoreRepository, never()).addScores(anyList(), anyString());
+        verifyNoInteractions(leaderboardRepository);
     }
 
     @Test
@@ -101,6 +110,35 @@ class PlayerServiceTest {
 
         assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
         verifyNoInteractions(playerRepository);
-        verify(scoreRepository, never()).addScores(anyMap(), anyString());
+        verify(scoreRepository, never()).addScores(anyList(), anyString());
+        verifyNoInteractions(leaderboardRepository);
+    }
+
+    @Test
+    void addPlayerDoesNotSaveScoresWhenLeaderboardWriteFails() {
+        when(apiAdapter.getPlayerDetails(PLAYER_ID)).thenReturn(Optional.of(player));
+        doNothing().when(leaderboardRepository).updateLeaderboard(List.of(), Realm.DEFAULT);
+        doThrow(new IllegalStateException("Leaderboard write failed"))
+                .when(leaderboardRepository).updateLeaderboard(List.of(), Realm.PPV3);
+
+        assertThrows(IllegalStateException.class, () -> service.addPlayer(PLAYER_ID));
+
+        verify(scoreRepository, never()).addScores(anyList(), anyString());
+    }
+
+    @Test
+    void addPlayerRejectsMismatchedScoreMetadataBeforeSaving() {
+        var event = new ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreEvent(
+                1, LocalDateTime.MIN, 0, 0, "hash", false);
+        var metadata = new ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata(
+                2, "hash", "song", "author", 1, null);
+        when(apiAdapter.getPlayerDetails(PLAYER_ID)).thenReturn(Optional.of(player));
+        when(apiAdapter.loadScores(PLAYER_ID, LocalDateTime.MIN, Realm.DEFAULT))
+                .thenReturn(List.of(new ScoreRecord(event, metadata)));
+
+        assertThrows(IllegalArgumentException.class, () -> service.addPlayer(PLAYER_ID));
+
+        verifyNoInteractions(playerRepository, leaderboardRepository);
+        verify(scoreRepository, never()).addScores(anyList(), anyString());
     }
 }

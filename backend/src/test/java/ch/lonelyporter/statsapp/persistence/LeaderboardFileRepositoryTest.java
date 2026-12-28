@@ -12,6 +12,9 @@ import tools.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -70,6 +73,35 @@ class LeaderboardFileRepositoryTest {
 
         assertThat(repository.getAllLeaderboardMetadata(Realm.DEFAULT)).containsExactly(first, external);
         assertThat(repository.getAllLeaderboardMetadata(Realm.PPV3)).isEmpty();
+    }
+
+    @Test
+    void concurrentLegacyAndNewUpdatesPreserveBothSetsOfLeaderboards() throws Exception {
+        var repository = new LeaderboardFileRepository(mapper, new ScoresProperties(tempDir.toString()));
+        var oldPath = LongStream.range(1, 21)
+                .mapToObj(id -> new LeaderboardMetadata(id, "hash-" + id, "song", "author", 5, null)).toList();
+        var newPath = LongStream.range(21, 41)
+                .mapToObj(id -> new LeaderboardMetadata(id, "hash-" + id, "song", "author", 7, null)).toList();
+        var start = new CountDownLatch(1);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                start.await();
+                repository.addScoreLeaderboards(oldPath, Realm.DEFAULT);
+                return null;
+            });
+            var second = executor.submit(() -> {
+                start.await();
+                repository.updateLeaderboard(newPath, Realm.DEFAULT);
+                return null;
+            });
+            start.countDown();
+            first.get();
+            second.get();
+        }
+
+        assertThat(repository.getAllLeaderboardMetadata(Realm.DEFAULT))
+                .containsExactlyInAnyOrderElementsOf(java.util.stream.Stream.concat(oldPath.stream(), newPath.stream()).toList());
     }
 
     @Test

@@ -34,7 +34,7 @@ class ScoreServiceTest {
         lenient().when(apiAdapter.loadScores(anyString(), eq(Realm.PPV3))).thenReturn(List.of());
         lenient().when(apiAdapter.loadScores(anyString(), any(LocalDateTime.class), eq(Realm.PPV3))).thenReturn(List.of());
         lenient().when(scoreRepository.loadScores(anyString(), eq(Realm.PPV3))).thenReturn(List.of());
-        lenient().when(scoreRepository.getAllLeaderboardMetadata(Realm.PPV3)).thenReturn(List.of());
+        lenient().when(leaderboardRepository.getAllLeaderboardMetadata(Realm.PPV3)).thenReturn(List.of());
     }
 
     @Test
@@ -174,8 +174,7 @@ class ScoreServiceTest {
         order.verify(leaderboardRepository).updateLeaderboard(List.of(newDefault), Realm.DEFAULT);
         order.verify(leaderboardRepository).updateLeaderboard(List.of(), Realm.PPV3);
         order.verify(scoreRepository).addScores(List.of(event), player.id());
-        verify(scoreRepository, never()).getAllLeaderboardMetadata(any());
-        verify(scoreRepository, never()).refreshLeaderboardMetadata(anyList(), any());
+        verify(leaderboardRepository, never()).refreshScoreLeaderboards(anyList(), any());
     }
 
     @Test
@@ -222,7 +221,7 @@ class ScoreServiceTest {
         when(apiAdapter.loadScores(first.id(), Realm.DEFAULT)).thenReturn(List.of(newScore));
         when(apiAdapter.loadScores(second.id(), Realm.DEFAULT)).thenReturn(List.of(newScore));
         when(scoreRepository.addScores(Map.of(Realm.DEFAULT, List.of(newScore), Realm.PPV3, List.of()), first.id())).thenReturn(1);
-        when(scoreRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(oldMetadata));
+        when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(oldMetadata));
         when(scoreRepository.getAllPlayerIds()).thenReturn(List.of(first.id()));
         when(scoreRepository.loadScores(first.id(), Realm.DEFAULT)).thenReturn(List.of(
                 new Score("song", "mapper", 6, 99, 1475, 1, scoreDate, "hash", null, false)));
@@ -238,7 +237,7 @@ class ScoreServiceTest {
         assertThat(summary.leaderboardsChecked()).isEqualTo(1);
         verify(scoreRepository).addScores(Map.of(Realm.DEFAULT, List.of(newScore), Realm.PPV3, List.of()), first.id());
         verify(scoreRepository).addScores(Map.of(Realm.DEFAULT, List.of(newScore), Realm.PPV3, List.of()), second.id());
-        verify(scoreRepository).refreshLeaderboardMetadata(List.of(currentMetadata), Realm.DEFAULT);
+        verify(leaderboardRepository).refreshScoreLeaderboards(List.of(currentMetadata), Realm.DEFAULT);
     }
 
     @Test
@@ -256,7 +255,7 @@ class ScoreServiceTest {
         when(scoreRepository.mostRecentScoreDate(player.id())).thenReturn(Optional.of(latest));
         when(apiAdapter.loadScores(player.id(), Realm.DEFAULT)).thenReturn(List.of(older, boundary, newer));
         when(scoreRepository.addScores(Map.of(Realm.DEFAULT, List.of(older, boundary, newer), Realm.PPV3, List.of()), player.id())).thenReturn(1);
-        when(scoreRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(oldLeaderboard));
+        when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(oldLeaderboard));
         when(scoreRepository.getAllPlayerIds()).thenReturn(List.of(player.id()));
         when(scoreRepository.loadScores(player.id(), Realm.DEFAULT)).thenReturn(List.of(
                 new Score("old song", "mapper", 6, 90, 1, 1, latest.minusDays(1), "old", null, false)));
@@ -265,7 +264,7 @@ class ScoreServiceTest {
 
         assertThat(summary.players()).containsExactly(new PlayerScoreUpdate(player.id(), "First", 1));
         verify(scoreRepository).addScores(Map.of(Realm.DEFAULT, List.of(older, boundary, newer), Realm.PPV3, List.of()), player.id());
-        verify(scoreRepository).refreshLeaderboardMetadata(List.of(oldLeaderboard, newLeaderboard), Realm.DEFAULT);
+        verify(leaderboardRepository).refreshScoreLeaderboards(List.of(oldLeaderboard, newLeaderboard), Realm.DEFAULT);
     }
 
     @Test
@@ -277,7 +276,7 @@ class ScoreServiceTest {
 
         when(scoreRepository.mostRecentScoreDate(player.id())).thenReturn(Optional.empty());
         when(apiAdapter.loadScores(player.id(), Realm.DEFAULT)).thenReturn(List.of());
-        when(scoreRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(cached));
+        when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(cached));
         when(scoreRepository.getAllPlayerIds()).thenReturn(List.of(player.id()));
         when(scoreRepository.loadScores(player.id(), Realm.DEFAULT)).thenReturn(List.of(
                 new Score("song", "mapper", 6, 90, 1, 1, LocalDateTime.of(2026, 1, 1, 0, 0),
@@ -287,8 +286,8 @@ class ScoreServiceTest {
         var summary = scoreService.updateAllScores(players, true);
         assertThat(summary.leaderboardsSkipped()).isEqualTo(1);
         assertThat(summary.leaderboardsChecked()).isZero();
-        verify(scoreRepository).refreshLeaderboardMetadata(List.of(), Realm.DEFAULT);
-        verify(scoreRepository).refreshLeaderboardMetadata(List.of(), Realm.PPV3);
+        verify(leaderboardRepository).refreshScoreLeaderboards(List.of(), Realm.DEFAULT);
+        verify(leaderboardRepository).refreshScoreLeaderboards(List.of(), Realm.PPV3);
     }
 
     @Test
@@ -296,7 +295,7 @@ class ScoreServiceTest {
         Player player = new Player("player-1", "First", "CH", 1);
         LeaderboardMetadata cached = new LeaderboardMetadata(1, "hash", "song", "mapper", 6, null);
         LeaderboardMetadata current = new LeaderboardMetadata(1, "hash", "song", "mapper", 7, null);
-        when(scoreRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(cached));
+        when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(cached));
         when(scoreRepository.getAllPlayerIds()).thenReturn(List.of(player.id()));
         when(scoreRepository.loadScores(player.id(), Realm.DEFAULT)).thenReturn(List.of(
                 new Score("song", "mapper", 6, 90, 1, 6, LocalDateTime.of(2026, 1, 1, 0, 0),
@@ -307,14 +306,14 @@ class ScoreServiceTest {
         assertThat(summary.leaderboardsSkipped()).isZero();
         assertThat(summary.leaderboardsChecked()).isEqualTo(1);
         assertThat(summary.leaderboardsChanged()).isEqualTo(1);
-        verify(scoreRepository).refreshLeaderboardMetadata(List.of(current), Realm.DEFAULT);
+        verify(leaderboardRepository).refreshScoreLeaderboards(List.of(current), Realm.DEFAULT);
     }
 
     @Test
     void refreshPropagatesLeaderboardLookupFailures() {
         Player player = new Player("player-1", "First", "CH", 1);
         LeaderboardMetadata cached = new LeaderboardMetadata(1, "hash", "song", "mapper", 6, null);
-        when(scoreRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(cached));
+        when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(cached));
         when(scoreRepository.getAllPlayerIds()).thenReturn(List.of(player.id()));
         when(scoreRepository.loadScores(player.id(), Realm.DEFAULT)).thenReturn(List.of(
                 new Score("song", "mapper", 6, 90, 1, 6, LocalDateTime.of(2026, 1, 1, 0, 0),
@@ -324,7 +323,7 @@ class ScoreServiceTest {
 
         assertThatThrownBy(() -> new ScoreService(scoreRepository, apiAdapter, leaderboardRepository).updateAllScores(List.of(player), true))
                 .isInstanceOf(org.springframework.web.client.RestClientException.class);
-        verify(scoreRepository, never()).refreshLeaderboardMetadata(anyList(), any());
+        verify(leaderboardRepository, never()).refreshScoreLeaderboards(anyList(), any());
     }
 
     @Test
@@ -333,12 +332,12 @@ class ScoreServiceTest {
         LeaderboardMetadata unreferenced = new LeaderboardMetadata(2, "hash", "song", "mapper", 0, null);
         when(scoreRepository.mostRecentScoreDate(player.id())).thenReturn(Optional.empty());
         when(apiAdapter.loadScores(player.id(), Realm.DEFAULT)).thenReturn(List.of());
-        when(scoreRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(unreferenced));
+        when(leaderboardRepository.getAllLeaderboardMetadata(Realm.DEFAULT)).thenReturn(List.of(unreferenced));
 
         var summary = new ScoreService(scoreRepository, apiAdapter, leaderboardRepository).updateAllScores(List.of(player), true);
 
         assertThat(summary.leaderboardsChecked()).isZero();
-        verify(scoreRepository).refreshLeaderboardMetadata(List.of(), Realm.DEFAULT);
+        verify(leaderboardRepository).refreshScoreLeaderboards(List.of(), Realm.DEFAULT);
     }
 
     @Test
@@ -358,7 +357,7 @@ class ScoreServiceTest {
         assertThat(summary.leaderboardsChecked()).isZero();
         verify(scoreRepository).addScores(Map.of(Realm.DEFAULT, newScores, Realm.PPV3, List.of()), player.id());
         verify(apiAdapter).loadScores(player.id(), latest, Realm.PPV3);
-        verify(scoreRepository, never()).refreshLeaderboardMetadata(anyList(), any());
+        verify(leaderboardRepository, never()).refreshScoreLeaderboards(anyList(), any());
         verify(apiAdapter, never()).loadScores(anyString(), any(Realm.class));
     }
 
@@ -372,7 +371,7 @@ class ScoreServiceTest {
         doReturn(List.of(score)).when(apiAdapter).loadScores(player.id(), Realm.PPV3);
         new ScoreService(scoreRepository, apiAdapter, leaderboardRepository).updateAllScores(List.of(player), true);
         verify(scoreRepository).addScores(Map.of(Realm.DEFAULT, List.of(), Realm.PPV3, List.of(score)), player.id());
-        verify(scoreRepository).refreshLeaderboardMetadata(List.of(metadata), Realm.PPV3);
+        verify(leaderboardRepository).refreshScoreLeaderboards(List.of(metadata), Realm.PPV3);
     }
 
     @Test

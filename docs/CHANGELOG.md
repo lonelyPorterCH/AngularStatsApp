@@ -7,8 +7,11 @@ All notable changes to this project are documented in this file.
 ### Added
 
 - Add a separate scores-only update API returning added-score counts by player ID.
-- Replace old full-update logic in backend with new one with better readability, as part of this change the backend now
-  uses a new LeaderboardRepository which does not cache the leaderboards anymore.
+- Add refactored full-update logic using the new LeaderboardRepository, which reads leaderboards without caching them.
+
+### Changed
+
+- Read and update leaderboard metadata through the leaderboard repository, including player imports.
 
 ## [2.7.4] - 2026-12-20
 

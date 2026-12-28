@@ -182,7 +182,7 @@ public class ScoreService {
                 scoreRepository.loadScores(playerId, realm).forEach(score ->
                         savedScoreKeys.add(new LeaderboardKey(score.leaderboardId(), score.songHash())));
             }
-            List<LeaderboardMetadata> cachedLeaderboards = scoreRepository.getAllLeaderboardMetadata(realm).stream()
+            List<LeaderboardMetadata> cachedLeaderboards = leaderboardRepository.getAllLeaderboardMetadata(realm).stream()
                     .filter(metadata -> savedScoreKeys.contains(keyFor(metadata)))
                     .toList();
             List<LeaderboardKey> missingLeaderboards = cachedLeaderboards.stream()
@@ -220,7 +220,7 @@ public class ScoreService {
             changedStars += changedLeaderboards.size();
             checked += (int) cachedLeaderboards.stream()
                     .filter(metadata -> refreshedLeaderboards.containsKey(keyFor(metadata))).count();
-            scoreRepository.refreshLeaderboardMetadata(new ArrayList<>(refreshedLeaderboards.values()), realm);
+            leaderboardRepository.refreshScoreLeaderboards(new ArrayList<>(refreshedLeaderboards.values()), realm);
         }
         return new ScoreUpdateSummary(playerUpdates, true, changedStars, checked, skipped);
     }

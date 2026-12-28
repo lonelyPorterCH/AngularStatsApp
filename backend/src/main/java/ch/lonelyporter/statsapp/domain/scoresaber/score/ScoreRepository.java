@@ -12,10 +12,6 @@ public interface ScoreRepository {
 
     int addScores(Map<Realm, List<ScoreRecord>> scoresByRealm, String playerId);
 
-    void refreshLeaderboardMetadata(List<LeaderboardMetadata> leaderboards, Realm realm);
-
-    List<LeaderboardMetadata> getAllLeaderboardMetadata(Realm realm);
-
     Optional<LocalDateTime> mostRecentScoreDate(String playerId);
 
     List<String> getAllPlayerIds();

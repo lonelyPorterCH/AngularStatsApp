@@ -80,7 +80,10 @@ class ScoreFileRepositoryTest {
 
     @Test
     void eventOnlyUpdatesAppendAndDeduplicateWithoutChangingLeaderboardFiles() throws Exception {
-        ScoreFileRepository repository = createRepository();
+        var mapper = new ObjectMapper();
+        var properties = new ScoresProperties(tempDir.toString());
+        var leaderboards = new LeaderboardFileRepository(mapper, properties);
+        var repository = new ScoreFileRepository(mapper, properties, leaderboards);
         ScoreRecord first = score(1);
         ScoreRecord second = score(2);
         repository.addScores(Map.of(Realm.DEFAULT, List.of(first, second)), "player-1");
@@ -98,7 +101,7 @@ class ScoreFileRepositoryTest {
         assertThat(Files.readString(leaderboardFile)).isEqualTo(leaderboardBefore);
         assertThat(Files.exists(tempDir.resolve("realms").resolve("PPv3.json"))).isFalse();
 
-        repository.refreshLeaderboardMetadata(List.of(score(3).leaderboard()), Realm.DEFAULT);
+        leaderboards.refreshScoreLeaderboards(List.of(score(3).leaderboard()), Realm.DEFAULT);
         ScoreFileRepository reloaded = createRepository();
         reloaded.readScores();
         assertThat(reloaded.loadScores("player-1", Realm.DEFAULT)).hasSize(3);
@@ -129,8 +132,30 @@ class ScoreFileRepositoryTest {
         assertThat(Files.exists(tempDir.resolve("realms"))).isFalse();
     }
 
+    @Test
+    void leaderboardUpdatesAreVisibleImmediatelyAndLegacyWritesKeepNewerMetadata() {
+        var mapper = new ObjectMapper();
+        var properties = new ScoresProperties(tempDir.toString());
+        var leaderboards = new LeaderboardFileRepository(mapper, properties);
+        var repository = new ScoreFileRepository(mapper, properties, leaderboards);
+        ScoreRecord first = score(1);
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(first)), "player-1");
+        var refreshed = new LeaderboardMetadata(1, "hash-1", "updated song", "author", 8, null);
+
+        leaderboards.updateLeaderboard(List.of(refreshed), Realm.DEFAULT);
+        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(s -> s.stars()).containsExactly(8.0);
+        repository.addScores(Map.of(Realm.DEFAULT, List.of(first, score(2))), "player-2");
+
+        assertThat(leaderboards.getAllLeaderboardMetadata(Realm.DEFAULT))
+                .containsExactly(refreshed, score(2).leaderboard());
+        assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(s -> s.songName())
+                .containsExactly("updated song");
+    }
+
     private ScoreFileRepository createRepository() {
-        return new ScoreFileRepository(new ObjectMapper(), new ScoresProperties(tempDir.toString()));
+        var mapper = new ObjectMapper();
+        var properties = new ScoresProperties(tempDir.toString());
+        return new ScoreFileRepository(mapper, properties, new LeaderboardFileRepository(mapper, properties));
     }
 
     private static ScoreRecord score(long id) {
