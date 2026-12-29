@@ -3,7 +3,7 @@ package ch.lonelyporter.statsapp.persistence;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardRepository;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
-import ch.lonelyporter.statsapp.integration.scoresaber.ScoresProperties;
+import ch.lonelyporter.statsapp.integration.scoresaber.config.ScoresProperties;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;

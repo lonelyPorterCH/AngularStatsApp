@@ -1,4 +1,4 @@
-package ch.lonelyporter.statsapp.integration.scoresaber;
+package ch.lonelyporter.statsapp.integration.scoresaber.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 

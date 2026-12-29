@@ -1,9 +1,10 @@
 package ch.lonelyporter.statsapp.integration.scoresaber;
 
-import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.SongDifficulty;
+import ch.lonelyporter.statsapp.integration.scoresaber.config.ScoresConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;

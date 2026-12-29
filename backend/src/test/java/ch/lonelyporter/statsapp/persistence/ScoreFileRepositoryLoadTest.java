@@ -6,7 +6,7 @@ import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.Score;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreEvent;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
-import ch.lonelyporter.statsapp.integration.scoresaber.ScoresProperties;
+import ch.lonelyporter.statsapp.integration.scoresaber.config.ScoresProperties;
 import ch.lonelyporter.statsapp.integration.scoresaber.ScoresaberApiAdapter;
 import ch.lonelyporter.statsapp.service.ScoreService;
 import ch.qos.logback.classic.Level;
@@ -106,7 +106,8 @@ class ScoreFileRepositoryLoadTest {
         assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(Score::leaderboardId).containsExactly(1L);
         assertThat(repository.mostRecentScoreDate("player-1")).contains(date);
         repository.addScores(List.of(added), "player-1");
-        assertThat(mapper.readValue(scoreFile.toFile(), new TypeReference<List<ScoreEvent>>() {}))
+        assertThat(mapper.readValue(scoreFile.toFile(), new TypeReference<List<ScoreEvent>>() {
+        }))
                 .containsExactly(known, missing, added);
         assertThat(repository.mostRecentScoreDate("player-1")).contains(added.timeSet());
 
@@ -147,7 +148,8 @@ class ScoreFileRepositoryLoadTest {
         assertThat(summary.players().getFirst().scoresAdded()).isZero();
         assertThat(repository.loadScores("player-1", Realm.DEFAULT)).extracting(Score::leaderboardId).containsExactly(2L);
         assertThat(repository.mostRecentScoreDate("player-1")).contains(event.timeSet());
-        assertThat(mapper.readValue(scoreFile.toFile(), new TypeReference<List<ScoreEvent>>() {}))
+        assertThat(mapper.readValue(scoreFile.toFile(), new TypeReference<List<ScoreEvent>>() {
+        }))
                 .containsExactly(event);
     }
 

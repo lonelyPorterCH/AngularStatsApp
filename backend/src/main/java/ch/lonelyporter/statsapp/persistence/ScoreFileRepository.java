@@ -1,7 +1,7 @@
 package ch.lonelyporter.statsapp.persistence;
 
 import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
-import ch.lonelyporter.statsapp.integration.scoresaber.ScoresProperties;
+import ch.lonelyporter.statsapp.integration.scoresaber.config.ScoresProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;

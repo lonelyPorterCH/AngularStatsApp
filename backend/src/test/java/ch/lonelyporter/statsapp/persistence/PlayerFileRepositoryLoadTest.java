@@ -1,6 +1,6 @@
 package ch.lonelyporter.statsapp.persistence;
 
-import ch.lonelyporter.statsapp.integration.scoresaber.ScoresProperties;
+import ch.lonelyporter.statsapp.integration.scoresaber.config.ScoresProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;

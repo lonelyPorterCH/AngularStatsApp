@@ -2,7 +2,7 @@ package ch.lonelyporter.statsapp.integration.scoresaber.mapper;
 
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreEvent;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
-import ch.lonelyporter.statsapp.integration.scoresaber.PlayerScoresDto;
+import ch.lonelyporter.statsapp.integration.scoresaber.dto.PlayerScoresDto;
 
 import java.time.ZoneOffset;
 import java.util.List;
@@ -31,7 +31,7 @@ public final class ScoreRecordMapper {
      * @param playerScores the ScoreSaber player scores to convert
      * @return one score record per input score, in input order
      * @throws IllegalArgumentException if calculated accuracy is not finite or difficulty data cannot be mapped
-     * @throws IllegalStateException if reported accuracy is not finite
+     * @throws IllegalStateException    if reported accuracy is not finite
      */
     public static List<ScoreRecord> map(List<PlayerScoresDto.PlayerScore> playerScores) {
         return playerScores.stream()

@@ -1,7 +1,7 @@
 package ch.lonelyporter.statsapp.integration.scoresaber.mapper;
 
 import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
-import ch.lonelyporter.statsapp.integration.scoresaber.PlayerDetailsDto;
+import ch.lonelyporter.statsapp.integration.scoresaber.dto.PlayerDetailsDto;
 
 import java.util.Objects;
 

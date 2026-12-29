@@ -1,17 +1,16 @@
 package ch.lonelyporter.statsapp.persistence;
 
+import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
+import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
+import ch.lonelyporter.statsapp.integration.scoresaber.ScoresaberApiAdapter;
+import ch.lonelyporter.statsapp.integration.scoresaber.config.ScoresProperties;
+import ch.lonelyporter.statsapp.service.ScoreService;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import ch.lonelyporter.statsapp.domain.scoresaber.score.Realm;
-import ch.lonelyporter.statsapp.domain.scoresaber.score.*;
-import ch.lonelyporter.statsapp.domain.scoresaber.player.Player;
-import ch.lonelyporter.statsapp.integration.scoresaber.ScoresaberApiAdapter;
-import ch.lonelyporter.statsapp.integration.scoresaber.ScoresProperties;
-import ch.lonelyporter.statsapp.service.ScoreService;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
@@ -24,7 +23,6 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 class ScoreFileRepositoryFormatTest {

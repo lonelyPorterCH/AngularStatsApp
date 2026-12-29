@@ -1,4 +1,4 @@
-package ch.lonelyporter.statsapp.integration.scoresaber;
+package ch.lonelyporter.statsapp.integration.scoresaber.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

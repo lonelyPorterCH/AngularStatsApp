@@ -1,8 +1,8 @@
 package ch.lonelyporter.statsapp.integration.scoresaber.mapper;
 
 import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
-import ch.lonelyporter.statsapp.integration.scoresaber.MapsDto;
-import ch.lonelyporter.statsapp.integration.scoresaber.PlayerScoresDto;
+import ch.lonelyporter.statsapp.integration.scoresaber.dto.MapsDto;
+import ch.lonelyporter.statsapp.integration.scoresaber.dto.PlayerScoresDto;
 
 import java.util.List;
 

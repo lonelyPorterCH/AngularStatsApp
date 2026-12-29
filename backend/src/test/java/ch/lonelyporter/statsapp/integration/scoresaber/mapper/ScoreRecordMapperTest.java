@@ -4,7 +4,7 @@ import ch.lonelyporter.statsapp.domain.scoresaber.score.LeaderboardMetadata;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreEvent;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.SongDifficulty;
-import ch.lonelyporter.statsapp.integration.scoresaber.PlayerScoresDto;
+import ch.lonelyporter.statsapp.integration.scoresaber.dto.PlayerScoresDto;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;

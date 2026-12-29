@@ -1,6 +1,6 @@
 package ch.lonelyporter.statsapp.integration.scoresaber.mapper;
 
-import ch.lonelyporter.statsapp.integration.scoresaber.PlayerScoresDto;
+import ch.lonelyporter.statsapp.integration.scoresaber.dto.PlayerScoresDto;
 
 final class PercentageMapper {
     private PercentageMapper() {
