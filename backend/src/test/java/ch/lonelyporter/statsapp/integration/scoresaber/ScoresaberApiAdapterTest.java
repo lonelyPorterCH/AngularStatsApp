@@ -285,6 +285,22 @@ class ScoresaberApiAdapterTest {
     }
 
     @Test
+    void continuesHistoryScanAfterAPageWithOnlyUnrankedScores() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://scoresaber.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        ScoresaberApiAdapter adapter = createAdapter(builder);
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=1&limit=100&sort=recent&realmId=1"))
+                .andRespond(withSuccess(pageOne().replace("\"RANKED\"", "\"UNRANKED\""), MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://scoresaber.test/api/v2/players/player-1/scores?page=2&limit=100&sort=recent&realmId=1"))
+                .andRespond(withSuccess(pageTwo(), MediaType.APPLICATION_JSON));
+
+        List<ScoreRecord> scores = adapter.loadScores("player-1", Realm.DEFAULT);
+
+        assertThat(scores).extracting(score -> score.event().accuracy()).containsExactly(95.0);
+        server.verify();
+    }
+
+    @Test
     void scoreHistoryOverloadsRejectMissingPaginationMetadata() {
         LocalDateTime startDate = LocalDateTime.of(2022, 1, 1, 0, 0);
 

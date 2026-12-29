@@ -35,6 +35,9 @@ public class ScoresaberApiAdapter {
     private static final String SORT = "sort";
     private static final String PAGE = "page";
 
+    //Score Status
+    private static final String RANKED = "RANKED";
+
     private final RestClient restClient;
     private final String scoresPath;
     private final String playerDetailsPath;
@@ -81,7 +84,10 @@ public class ScoresaberApiAdapter {
                     .filter(score -> score.score().createdAt().atOffset(java.time.ZoneOffset.UTC)
                             .toLocalDateTime().isAfter(startDate))
                     .toList();
-            result.addAll(ScoreRecordMapper.map(scoresAfter));
+            List<PlayerScoresDto.PlayerScore> rankedScores = scoresAfter.stream()
+                    .filter(score -> RANKED.equals(score.leaderboard().realm().leaderboardStatus()))
+                    .toList();
+            result.addAll(ScoreRecordMapper.map(rankedScores));
             loadNextPage = playerScores.size() == scoresAfter.size()
                     && !playerScores.isEmpty()
                     && page <= response.metadata().totalPages();
@@ -118,7 +124,7 @@ public class ScoresaberApiAdapter {
                                 .build(leaderboardId))
                         .retrieve().body(PlayerScoresDto.Leaderboard.class),
                 "ScoreSaber returned an empty leaderboard response");
-        if (!"RANKED".equals(leaderboard.realm().leaderboardStatus())) {
+        if (!RANKED.equals(leaderboard.realm().leaderboardStatus())) {
             return Optional.empty();
         }
         return Optional.of(LeaderboardMapper.map(leaderboard));
@@ -135,7 +141,7 @@ public class ScoresaberApiAdapter {
             List<MapsDto.Map> filteredMaps = response.data().stream()
                     .map(map -> new MapsDto.Map(map.hash(), map.songName(), map.levelAuthorName(),
                             map.leaderboards().stream()
-                                    .filter(leaderboard -> "RANKED".equals(leaderboard.realm().leaderboardStatus()))
+                                    .filter(leaderboard -> RANKED.equals(leaderboard.realm().leaderboardStatus()))
                                     .filter(leaderboard -> leaderboard.realm().stars() >= minStars)
                                     .filter(leaderboard -> leaderboard.realm().stars() <= maxStars)
                                     .toList()))
