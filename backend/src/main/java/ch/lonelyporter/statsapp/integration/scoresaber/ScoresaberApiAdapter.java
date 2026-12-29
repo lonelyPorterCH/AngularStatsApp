@@ -132,13 +132,15 @@ public class ScoresaberApiAdapter {
             MapsDto response = readMaps(minStars, maxStars, page++, realm);
             totalPages = response.metadata().totalPages();
 
-            result.addAll(response.data().stream()
-                    .flatMap(map -> map.leaderboards().stream()
-                            .filter(leaderboard -> "RANKED".equals(leaderboard.realm().leaderboardStatus()))
-                            .filter(leaderboard -> leaderboard.realm().stars() >= minStars)
-                            .filter(leaderboard -> leaderboard.realm().stars() <= maxStars)
-                            .map(leaderboard -> LeaderboardMapper.map(map, leaderboard)))
-                    .toList());
+            List<MapsDto.Map> filteredMaps = response.data().stream()
+                    .map(map -> new MapsDto.Map(map.hash(), map.songName(), map.levelAuthorName(),
+                            map.leaderboards().stream()
+                                    .filter(leaderboard -> "RANKED".equals(leaderboard.realm().leaderboardStatus()))
+                                    .filter(leaderboard -> leaderboard.realm().stars() >= minStars)
+                                    .filter(leaderboard -> leaderboard.realm().stars() <= maxStars)
+                                    .toList()))
+                    .toList();
+            result.addAll(LeaderboardMapper.map(new MapsDto(filteredMaps, response.metadata())));
         } while (page <= totalPages);
         return result;
     }

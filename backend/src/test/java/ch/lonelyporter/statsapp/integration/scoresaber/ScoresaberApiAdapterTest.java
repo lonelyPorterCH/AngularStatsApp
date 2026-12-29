@@ -124,8 +124,8 @@ class ScoresaberApiAdapterTest {
         server.expect(requestTo(base.formatted(1))).andRespond(withSuccess("""
                 {"data":[{"id":1719815,"hash":"HASH","songName":"Song","levelAuthorName":"Mapper","leaderboards":[
                   {"id":1,"difficulty":7,"gameMode":"SoloStandard","rawDifficulty":"_Expert_SoloStandard","realm":{"realmId":1,"leaderboardStatus":"RANKED","stars":7.0}},
-                  {"id":2,"difficulty":9,"gameMode":"SoloStandard","realm":{"leaderboardStatus":"RANKED","stars":10.91}},
-                  {"id":3,"difficulty":5,"gameMode":"SoloStandard","realm":{"leaderboardStatus":"UNRANKED","stars":7.2}}
+                  {"id":2,"difficulty":2,"gameMode":"SoloStandard","realm":{"leaderboardStatus":"RANKED","stars":10.91}},
+                  {"id":3,"difficulty":2,"gameMode":"SoloStandard","realm":{"leaderboardStatus":"UNRANKED","stars":7.2}}
                 ]}],"metadata":{"page":1,"itemsPerPage":14,"totalItems":2,"totalPages":2}}
                 """, MediaType.APPLICATION_JSON));
         server.expect(requestTo(base.formatted(2))).andRespond(withSuccess("""
