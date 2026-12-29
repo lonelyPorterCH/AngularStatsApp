@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.12] - 2026-12-29
+
+### Fixed
+
+- Reject incomplete ScoreSaber responses and leaderboard responses from an unexpected realm.
+
 ## [2.7.11] - 2026-12-28
 
 ### Fixed

@@ -82,6 +82,7 @@ public class ScoresaberApiAdapter {
      * @param startDate exclusive lower bound for score timestamps in UTC
      * @param realm     ScoreSaber realm to query
      * @return ranked scores after the exclusive lower bound
+     * @throws IllegalStateException if the response omits score data or pagination metadata
      */
     public List<ScoreRecord> loadScores(String playerId, LocalDateTime startDate, Realm realm) {
         int page = 1;
@@ -124,6 +125,7 @@ public class ScoresaberApiAdapter {
      * @param playerId ScoreSaber player ID
      * @param realm    ScoreSaber realm to query
      * @return top-score identifiers in ScoreSaber's response order
+     * @throws IllegalStateException if the response omits score data or contains incomplete top-score data
      */
     public List<TopScore> loadTopScores(String playerId, Realm realm) {
         PlayerScoresDto response = readTopScores(playerId, realm);
@@ -136,6 +138,7 @@ public class ScoresaberApiAdapter {
      * @param leaderboardId ScoreSaber leaderboard ID
      * @param realm         ScoreSaber realm to query
      * @return the leaderboard metadata, or an empty optional if its status is not ranked
+     * @throws IllegalStateException if the response has incomplete or mismatched leaderboard or realm data
      */
     public Optional<LeaderboardMetadata> findRankedLeaderboard(long leaderboardId, Realm realm) {
         awaitScoreSaberRequestSlot();
@@ -145,6 +148,14 @@ public class ScoresaberApiAdapter {
                                 .build(leaderboardId))
                         .retrieve().body(PlayerScoresDto.Leaderboard.class),
                 "ScoreSaber returned an empty leaderboard response");
+        if (leaderboard.id() != leaderboardId || leaderboard.realm() == null
+                || leaderboard.realm().realmId() == null || leaderboard.realm().leaderboardStatus() == null
+                || leaderboard.realm().leaderboardStatus().isBlank()) {
+            throw new IllegalStateException("ScoreSaber returned incomplete or mismatched leaderboard data");
+        }
+        if (leaderboard.realm().realmId() != realm.getId()) {
+            throw new IllegalStateException("ScoreSaber returned an unexpected realm for leaderboard " + leaderboardId);
+        }
         if (!RANKED.equals(leaderboard.realm().leaderboardStatus())) {
             return Optional.empty();
         }
@@ -159,6 +170,7 @@ public class ScoresaberApiAdapter {
      * @param maxStars inclusive maximum star rating
      * @param realm    ScoreSaber realm to query
      * @return matching leaderboard metadata from all response pages
+     * @throws IllegalStateException if the response omits pagination metadata
      */
     public List<LeaderboardMetadata> getMaps(double minStars, double maxStars, Realm realm) {
         List<LeaderboardMetadata> result = new ArrayList<>();
@@ -166,6 +178,9 @@ public class ScoresaberApiAdapter {
         int totalPages;
         do {
             MapsDto response = readMaps(minStars, maxStars, page++, realm);
+            if (response.metadata() == null) {
+                throw new IllegalStateException("ScoreSaber omitted maps pagination metadata");
+            }
             totalPages = response.metadata().totalPages();
 
             List<MapsDto.Map> filteredMaps = response.data().stream()
@@ -183,7 +198,7 @@ public class ScoresaberApiAdapter {
 
     private PlayerScoresDto readTopScores(String playerId, Realm realm) {
         awaitScoreSaberRequestSlot();
-        return Objects.requireNonNull(restClient.get()
+        PlayerScoresDto response = Objects.requireNonNull(restClient.get()
                 .uri(uriBuilder -> uriBuilder.path(scoresPath)
                         .queryParam(PAGE, 1)
                         .queryParam(LIMIT, 10)
@@ -193,6 +208,18 @@ public class ScoresaberApiAdapter {
                 .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-store")
                 .retrieve()
                 .body(PlayerScoresDto.class), "ScoreSaber returned an empty top-scores response");
+        if (response.data() == null) {
+            throw new IllegalStateException("ScoreSaber omitted top-score data");
+        }
+        for (PlayerScoresDto.PlayerScore playerScore : response.data()) {
+            if (playerScore == null || playerScore.score() == null || playerScore.score().createdAt() == null
+                    || playerScore.leaderboard() == null || playerScore.leaderboard().map() == null
+                    || playerScore.leaderboard().map().hash() == null
+                    || playerScore.leaderboard().map().hash().isBlank()) {
+                throw new IllegalStateException("ScoreSaber returned incomplete top-score data");
+            }
+        }
+        return response;
     }
 
     private MapsDto readMaps(double minStars, double maxStars, int requestedPage, Realm realm) {
@@ -222,6 +249,12 @@ public class ScoresaberApiAdapter {
                 .retrieve()
                 .body(PlayerScoresDto.class), "ScoreSaber returned an empty response body");
 
+        if (response.data() == null) {
+            throw new IllegalStateException("ScoreSaber omitted score data");
+        }
+        if (response.metadata() == null) {
+            throw new IllegalStateException("ScoreSaber omitted score pagination metadata");
+        }
         log.debug("Loaded score page {} for player {}", page, playerId);
         return response;
     }
