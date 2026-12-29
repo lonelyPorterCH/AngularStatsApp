@@ -9,8 +9,26 @@ public final class LeaderboardMapper {
     }
 
     public static LeaderboardMetadata map(MapsDto.Map map, MapsDto.Leaderboard leaderboard) {
-        return new LeaderboardMetadata(leaderboard.id(), map.hash(), map.songName(), map.levelAuthorName(),
-                leaderboard.realm().stars(), ScoreMapper.mapDifficulty(
-                new PlayerScoresDto.Difficulty(leaderboard.difficulty(), leaderboard.gameMode())));
+        return new LeaderboardMetadata(
+                leaderboard.id(),
+                map.hash(),
+                map.songName(),
+                map.levelAuthorName(),
+                leaderboard.realm().stars(),
+                DifficultyMapper.map(leaderboard.difficulty(), leaderboard.gameMode())
+        );
+    }
+
+    public static LeaderboardMetadata map(PlayerScoresDto.Leaderboard leaderboard) {
+        var map = leaderboard.map();
+
+        return new LeaderboardMetadata(
+                leaderboard.id(),
+                map.hash(),
+                map.songName(),
+                map.levelAuthorName(),
+                leaderboard.realm().stars(),
+                DifficultyMapper.map(leaderboard.difficulty().difficulty(), leaderboard.difficulty().gameMode())
+        );
     }
 }

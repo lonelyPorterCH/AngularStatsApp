@@ -7,7 +7,8 @@ import ch.lonelyporter.statsapp.domain.scoresaber.score.ScoreRecord;
 import ch.lonelyporter.statsapp.domain.scoresaber.score.TopScore;
 import ch.lonelyporter.statsapp.integration.scoresaber.mapper.LeaderboardMapper;
 import ch.lonelyporter.statsapp.integration.scoresaber.mapper.PlayerMapper;
-import ch.lonelyporter.statsapp.integration.scoresaber.mapper.ScoreMapper;
+import ch.lonelyporter.statsapp.integration.scoresaber.mapper.ScoreRecordMapper;
+import ch.lonelyporter.statsapp.integration.scoresaber.mapper.TopScoreMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -80,7 +81,7 @@ public class ScoresaberApiAdapter {
                     .filter(score -> score.score().createdAt().atOffset(java.time.ZoneOffset.UTC)
                             .toLocalDateTime().isAfter(startDate))
                     .toList();
-            result.addAll(ScoreMapper.map(scoresAfter));
+            result.addAll(ScoreRecordMapper.map(scoresAfter));
             loadNextPage = playerScores.size() == scoresAfter.size()
                     && !playerScores.isEmpty()
                     && page <= response.metadata().totalPages();
@@ -106,10 +107,7 @@ public class ScoresaberApiAdapter {
      */
     public List<TopScore> loadTopScores(String playerId, Realm realm) {
         PlayerScoresDto response = readTopScores(playerId, realm);
-        if (response.data() == null) {
-            throw new IllegalStateException("ScoreSaber omitted top-score data");
-        }
-        return ScoreMapper.mapTopScores(response.data());
+        return TopScoreMapper.map(response);
     }
 
     public Optional<LeaderboardMetadata> findRankedLeaderboard(long leaderboardId, Realm realm) {
@@ -123,7 +121,7 @@ public class ScoresaberApiAdapter {
         if (!"RANKED".equals(leaderboard.realm().leaderboardStatus())) {
             return Optional.empty();
         }
-        return Optional.of(ScoreMapper.mapLeaderboard(leaderboard));
+        return Optional.of(LeaderboardMapper.map(leaderboard));
     }
 
     public List<LeaderboardMetadata> getMaps(double minStars, double maxStars, Realm realm) {
