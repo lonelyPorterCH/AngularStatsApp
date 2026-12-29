@@ -54,6 +54,12 @@ public class ScoresaberApiAdapter {
         this.playerDetailsPath = playerDetailsPath;
     }
 
+    /**
+     * Loads a player's details from ScoreSaber.
+     *
+     * @param playerId ScoreSaber player ID
+     * @return the mapped player, or an empty optional if the player is not found or the response body is empty
+     */
     public Optional<Player> getPlayerDetails(String playerId) {
         awaitScoreSaberRequestSlot();
         try {
@@ -69,10 +75,12 @@ public class ScoresaberApiAdapter {
     }
 
     /**
-     * Loads all ranked scores after startDate from a player's ScoreSaber history.
+     * Loads ranked scores after an exclusive UTC timestamp from a player's ScoreSaber history.
+     * Pages are requested in recent-score order until the boundary or the last page is reached.
      *
-     * @param startDate exclusive lower bound for score timestamps in UTC
      * @param playerId  ScoreSaber player ID
+     * @param startDate exclusive lower bound for score timestamps in UTC
+     * @param realm     ScoreSaber realm to query
      * @return ranked scores after the exclusive lower bound
      */
     public List<ScoreRecord> loadScores(String playerId, LocalDateTime startDate, Realm realm) {
@@ -102,6 +110,7 @@ public class ScoresaberApiAdapter {
      * Loads all ranked scores from a player's full ScoreSaber history.
      *
      * @param playerId ScoreSaber player ID
+     * @param realm    ScoreSaber realm to query
      * @return ranked scores from all history pages
      */
     public List<ScoreRecord> loadScores(String playerId, Realm realm) {
@@ -109,16 +118,25 @@ public class ScoresaberApiAdapter {
     }
 
     /**
-     * Returns the top 10 scores for a player
+     * Fetches up to ten current top scores for a player, using ScoreSaber's top-score ordering.
+     * Each result contains the fields used to match the play to a stored score.
      *
      * @param playerId ScoreSaber player ID
-     * @return Top 10 Scores
+     * @param realm    ScoreSaber realm to query
+     * @return top-score identifiers in ScoreSaber's response order
      */
     public List<TopScore> loadTopScores(String playerId, Realm realm) {
         PlayerScoresDto response = readTopScores(playerId, realm);
         return TopScoreMapper.map(response);
     }
 
+    /**
+     * Loads leaderboard metadata if the leaderboard is ranked in the response.
+     *
+     * @param leaderboardId ScoreSaber leaderboard ID
+     * @param realm         ScoreSaber realm to query
+     * @return the leaderboard metadata, or an empty optional if its status is not ranked
+     */
     public Optional<LeaderboardMetadata> findRankedLeaderboard(long leaderboardId, Realm realm) {
         awaitScoreSaberRequestSlot();
         PlayerScoresDto.Leaderboard leaderboard = Objects.requireNonNull(restClient.get()
@@ -133,6 +151,15 @@ public class ScoresaberApiAdapter {
         return Optional.of(LeaderboardMapper.map(leaderboard));
     }
 
+    /**
+     * Loads ranked leaderboard metadata from maps in the given star range.
+     * A map can contribute multiple leaderboards; each is filtered separately.
+     *
+     * @param minStars inclusive minimum star rating
+     * @param maxStars inclusive maximum star rating
+     * @param realm    ScoreSaber realm to query
+     * @return matching leaderboard metadata from all response pages
+     */
     public List<LeaderboardMetadata> getMaps(double minStars, double maxStars, Realm realm) {
         List<LeaderboardMetadata> result = new ArrayList<>();
         int page = 1;
