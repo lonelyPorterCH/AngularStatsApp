@@ -22,7 +22,6 @@ import org.springframework.web.client.RestClient;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -142,20 +141,12 @@ public class ScoresaberApiAdapter {
      */
     public Optional<LeaderboardMetadata> findRankedLeaderboard(long leaderboardId, Realm realm) {
         awaitScoreSaberRequestSlot();
-        PlayerScoresDto.Leaderboard leaderboard = Objects.requireNonNull(restClient.get()
-                        .uri(uriBuilder -> uriBuilder.path("/api/v2/leaderboards/{id}")
-                                .queryParam(REALM_ID, realm.getId())
-                                .build(leaderboardId))
-                        .retrieve().body(PlayerScoresDto.Leaderboard.class),
-                "ScoreSaber returned an empty leaderboard response");
-        if (leaderboard.id() != leaderboardId || leaderboard.realm() == null
-                || leaderboard.realm().realmId() == null || leaderboard.realm().leaderboardStatus() == null
-                || leaderboard.realm().leaderboardStatus().isBlank()) {
-            throw new IllegalStateException("ScoreSaber returned incomplete or mismatched leaderboard data");
-        }
-        if (leaderboard.realm().realmId() != realm.getId()) {
-            throw new IllegalStateException("ScoreSaber returned an unexpected realm for leaderboard " + leaderboardId);
-        }
+        PlayerScoresDto.Leaderboard leaderboard = restClient.get()
+                .uri(uriBuilder -> uriBuilder.path("/api/v2/leaderboards/{id}")
+                        .queryParam(REALM_ID, realm.getId())
+                        .build(leaderboardId))
+                .retrieve().body(PlayerScoresDto.Leaderboard.class);
+        ScoresaberResponseValidator.validateLeaderboard(leaderboard, leaderboardId, realm);
         if (!RANKED.equals(leaderboard.realm().leaderboardStatus())) {
             return Optional.empty();
         }
@@ -178,9 +169,6 @@ public class ScoresaberApiAdapter {
         int totalPages;
         do {
             MapsDto response = readMaps(minStars, maxStars, page++, realm);
-            if (response.metadata() == null) {
-                throw new IllegalStateException("ScoreSaber omitted maps pagination metadata");
-            }
             totalPages = response.metadata().totalPages();
 
             List<MapsDto.Map> filteredMaps = response.data().stream()
@@ -198,7 +186,7 @@ public class ScoresaberApiAdapter {
 
     private PlayerScoresDto readTopScores(String playerId, Realm realm) {
         awaitScoreSaberRequestSlot();
-        PlayerScoresDto response = Objects.requireNonNull(restClient.get()
+        PlayerScoresDto response = restClient.get()
                 .uri(uriBuilder -> uriBuilder.path(scoresPath)
                         .queryParam(PAGE, 1)
                         .queryParam(LIMIT, 10)
@@ -207,25 +195,15 @@ public class ScoresaberApiAdapter {
                         .build(playerId))
                 .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-store")
                 .retrieve()
-                .body(PlayerScoresDto.class), "ScoreSaber returned an empty top-scores response");
-        if (response.data() == null) {
-            throw new IllegalStateException("ScoreSaber omitted top-score data");
-        }
-        for (PlayerScoresDto.PlayerScore playerScore : response.data()) {
-            if (playerScore == null || playerScore.score() == null || playerScore.score().createdAt() == null
-                    || playerScore.leaderboard() == null || playerScore.leaderboard().map() == null
-                    || playerScore.leaderboard().map().hash() == null
-                    || playerScore.leaderboard().map().hash().isBlank()) {
-                throw new IllegalStateException("ScoreSaber returned incomplete top-score data");
-            }
-        }
+                .body(PlayerScoresDto.class);
+        ScoresaberResponseValidator.validateTopScores(response);
         return response;
     }
 
     private MapsDto readMaps(double minStars, double maxStars, int requestedPage, Realm realm) {
         awaitScoreSaberRequestSlot();
 
-        return Objects.requireNonNull(restClient.get()
+        MapsDto response = restClient.get()
                 .uri(uriBuilder -> uriBuilder.path("/api/v2/maps")
                         .queryParam(PAGE, requestedPage)
                         .queryParam(LIMIT, 14)
@@ -234,12 +212,14 @@ public class ScoresaberApiAdapter {
                         .queryParam("maxStars", maxStars)
                         .queryParam(REALM_ID, realm.getId())
                         .build())
-                .retrieve().body(MapsDto.class), "ScoreSaber returned an empty maps response");
+                .retrieve().body(MapsDto.class);
+        ScoresaberResponseValidator.validateMaps(response);
+        return response;
     }
 
     private PlayerScoresDto readPage(String playerId, int page, Realm realm) {
         awaitScoreSaberRequestSlot();
-        PlayerScoresDto response = Objects.requireNonNull(restClient.get()
+        PlayerScoresDto response = restClient.get()
                 .uri(uriBuilder -> uriBuilder.path(scoresPath)
                         .queryParam(PAGE, page)
                         .queryParam(LIMIT, PAGE_SIZE)
@@ -247,14 +227,8 @@ public class ScoresaberApiAdapter {
                         .queryParam(REALM_ID, realm.getId())
                         .build(playerId))
                 .retrieve()
-                .body(PlayerScoresDto.class), "ScoreSaber returned an empty response body");
-
-        if (response.data() == null) {
-            throw new IllegalStateException("ScoreSaber omitted score data");
-        }
-        if (response.metadata() == null) {
-            throw new IllegalStateException("ScoreSaber omitted score pagination metadata");
-        }
+                .body(PlayerScoresDto.class);
+        ScoresaberResponseValidator.validateScorePage(response);
         log.debug("Loaded score page {} for player {}", page, playerId);
         return response;
     }
