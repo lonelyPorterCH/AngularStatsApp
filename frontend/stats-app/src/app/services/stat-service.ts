@@ -4,6 +4,7 @@ import {HttpClient} from '@angular/common/http';
 import {catchError, map, Observable, of} from 'rxjs';
 import {environment} from '../../environments/environment';
 import {DashboardLayout} from '../models/dashboard-layout';
+import {LinkedChart, LinkedChartSettings} from '../models/linked-chart';
 
 @Injectable({
   providedIn: 'root',
@@ -17,6 +18,27 @@ export class StatService {
 
   getStats(): Observable<Stat[]> {
     return this.http.get<Stat[]>(this.baseUrl);
+  }
+
+  getLinkedCharts(masterId?: string): Observable<LinkedChart[]> {
+    return this.http.get<LinkedChart[]>(masterId
+      ? `${this.baseUrl}/${masterId}/linked-charts` : `${this.baseUrl}/linked-charts/all`);
+  }
+
+  getArchivedLinkedCharts(): Observable<LinkedChart[]> {
+    return this.http.get<LinkedChart[]>(`${this.baseUrl}/linked-charts/all-archived`);
+  }
+
+  createLinkedChart(masterId: string, settings: LinkedChartSettings): Observable<LinkedChart> {
+    return this.http.post<LinkedChart>(`${this.baseUrl}/${masterId}/linked-charts`, settings);
+  }
+
+  updateLinkedChart(masterId: string, id: string, settings: LinkedChartSettings): Observable<LinkedChart> {
+    return this.http.put<LinkedChart>(`${this.baseUrl}/${masterId}/linked-charts/${encodeURIComponent(id)}`, settings);
+  }
+
+  deleteLinkedChart(masterId: string, id: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/${masterId}/linked-charts/${encodeURIComponent(id)}`);
   }
 
   getLayout(): Observable<DashboardLayout> {

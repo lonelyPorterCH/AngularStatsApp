@@ -1,7 +1,7 @@
 package ch.lonelyporter.statsapp.web.api;
 
 import ch.lonelyporter.statsapp.service.StatisticService;
-import ch.lonelyporter.statsapp.web.model.Statistic;
+import ch.lonelyporter.statsapp.domain.statistic.Statistic;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;

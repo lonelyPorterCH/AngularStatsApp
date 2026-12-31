@@ -1,7 +1,7 @@
 package ch.lonelyporter.statsapp.web.api;
 
 import ch.lonelyporter.statsapp.service.HarvestService;
-import ch.lonelyporter.statsapp.web.model.HarvestView;
+import ch.lonelyporter.statsapp.domain.harvest.HarvestView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;

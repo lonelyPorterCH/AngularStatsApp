@@ -8,7 +8,7 @@ import ch.lonelyporter.statsapp.exception.StatisticConflictException;
 import ch.lonelyporter.statsapp.exception.StatisticNotFoundException;
 import ch.lonelyporter.statsapp.exception.StatisticStorageException;
 import ch.lonelyporter.statsapp.persistence.HarvestRepository;
-import ch.lonelyporter.statsapp.web.model.HarvestView;
+import ch.lonelyporter.statsapp.domain.harvest.HarvestView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

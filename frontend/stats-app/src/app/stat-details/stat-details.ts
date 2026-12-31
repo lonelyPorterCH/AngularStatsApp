@@ -21,6 +21,7 @@ export class StatDetails implements OnInit {
   archived = signal(false);
   loading = signal(true);
   notFound = signal(false);
+  actionError = signal('');
 
   constructor(
     private readonly statService: StatService,
@@ -61,21 +62,52 @@ export class StatDetails implements OnInit {
   onArchiveToggle(): void {
     const stat = this.stat();
     if (!stat) return;
-    this.statService.toggleArchive(stat.id).subscribe({
-      next: () => this.loadStatById(stat.id),
-      error: err => console.error(err)
+    if (this.archived()) {
+      this.toggleArchive(stat.id);
+      return;
+    }
+    this.actionError.set('');
+    this.statService.getLinkedCharts(stat.id).subscribe({
+      next: charts => {
+        if (!charts.length) {
+          this.toggleArchive(stat.id);
+          return;
+        }
+        this.dialog.open(ConfirmDialog, {data: {title: 'Archive chart',
+          message: `This chart has ${charts.length} linked chart(s). They will also be archived.`,
+          confirm: 'Archive'}}).afterClosed().subscribe(confirmed => {
+          if (confirmed) this.toggleArchive(stat.id);
+        });
+      },
+      error: () => this.actionError.set('Could not check for linked charts. Please try again.')
     });
   }
 
   onDelete(): void {
-    const dialogRef = this.dialog.open(ConfirmDialog);
-    dialogRef.afterClosed().subscribe(confirmed => {
-      if (confirmed) {
-        this.statService.deleteStat(this.stat()!.id).subscribe({
-          next: () => this.router.navigate(['/stats']),
-          error: err => console.error(err)
-        });
-      }
+    const stat = this.stat();
+    if (!stat) return;
+    this.actionError.set('');
+    this.statService.getLinkedCharts(stat.id).subscribe({
+      next: charts => {
+        const message = charts.length
+          ? `This chart has ${charts.length} linked chart(s). They will also be deleted.`
+          : 'Are you sure you want to delete this chart?';
+        this.dialog.open(ConfirmDialog, {data: {title: 'Delete chart', message, confirm: 'Delete'}})
+          .afterClosed().subscribe(confirmed => {
+            if (confirmed) this.statService.deleteStat(stat.id).subscribe({
+              next: () => this.router.navigate(['/stats']),
+              error: () => this.actionError.set('Could not delete the chart. Please try again.')
+            });
+          });
+      },
+      error: () => this.actionError.set('Could not check for linked charts. Please try again.')
+    });
+  }
+
+  private toggleArchive(id: string): void {
+    this.statService.toggleArchive(id).subscribe({
+      next: () => this.loadStatById(id),
+      error: () => this.actionError.set('Could not change the archive state. Please try again.')
     });
   }
 }

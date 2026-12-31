@@ -1,0 +1,42 @@
+@if (error()) { <p role="alert">{{ error() }}</p> }
+@if (master(); as master) {
+  <h2>{{ chart() ? 'Linked chart' : 'New linked chart' }}</h2>
+  <p>Master: {{ master.title }}</p>
+  @if (preview(); as stat) {
+    <div class="chart-container"><app-chart [stat]="stat"></app-chart></div>
+  }
+  @if (archived()) {
+    <p>This chart is archived with its master.</p>
+  } @else {
+    <form class="settings" [formGroup]="form" (ngSubmit)="save()">
+      <mat-form-field appearance="outline">
+        <mat-label>Title</mat-label>
+        <input matInput formControlName="title">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Chart type</mat-label>
+        <mat-select formControlName="chartType">
+          <mat-option value="line">Line</mat-option>
+          <mat-option value="bar">Bar</mat-option>
+          <mat-option value="pie">Pie</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>From</mat-label>
+        <input matInput [type]="master.xAxisScaleType === 'linear' ? 'number' : 'date'" step="any" formControlName="from">
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>To</mat-label>
+        <input matInput [type]="master.xAxisScaleType === 'linear' ? 'number' : 'date'" step="any" formControlName="to">
+      </mat-form-field>
+      <p>Leave either boundary empty for no limit. Both boundaries are inclusive.</p>
+      <div class="actions">
+        <button mat-flat-button type="submit" [disabled]="saving()">Save</button>
+        @if (chart()) {
+          <button matButton="outlined" type="button" (click)="delete()" [disabled]="saving()">Delete linked chart</button>
+        }
+      </div>
+    </form>
+  }
+  <a [routerLink]="archived() ? ['/archive'] : ['/stats']" matButton="outlined">Back</a>
+}

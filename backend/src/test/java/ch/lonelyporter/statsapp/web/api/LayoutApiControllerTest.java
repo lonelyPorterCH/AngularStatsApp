@@ -2,7 +2,7 @@ package ch.lonelyporter.statsapp.web.api;
 
 import ch.lonelyporter.statsapp.service.LayoutService;
 import ch.lonelyporter.statsapp.service.StatisticService;
-import ch.lonelyporter.statsapp.web.model.DashboardLayout;
+import ch.lonelyporter.statsapp.domain.dashboard.DashboardLayout;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;

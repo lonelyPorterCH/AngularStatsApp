@@ -20,16 +20,28 @@ class ChartStub {
 describe('StatsList layout editing', () => {
   const stat: Stat = {id: 'one', title: 'One', xAxisName: '', yAxisName: '', reverse: false, datasets: []};
   let original: DashboardLayout;
-  let service: Pick<StatService, 'getStats' | 'getLayout' | 'saveLayout'>;
+  let service: Pick<StatService, 'getStats' | 'getLayout' | 'saveLayout' | 'getLinkedCharts'>;
   let component: StatsList;
 
   beforeEach(() => {
     original = {charts: [], groups: [
       {id: 'group', title: 'Group', charts: [{statisticId: 'one', x: 6, y: 0, width: 6, height: 4}]}
     ]};
-    service = {getStats: () => of([stat]), getLayout: () => of(structuredClone(original)), saveLayout: () => of(undefined)};
+    service = {getStats: () => of([stat]), getLayout: () => of(structuredClone(original)),
+      getLinkedCharts: () => of([]), saveLayout: () => of(undefined)};
     component = new StatsList(service as StatService, Injector.create({providers: []}));
     component.ngOnInit();
+  });
+
+  it('adds linked charts to the layout and derives them from the master data', () => {
+    service.getLinkedCharts = () => of([{
+      id: 'linked:one', masterId: 'one', title: 'Winter', chartType: 'pie', from: '2026-01-01', to: null
+    }]);
+    component = new StatsList(service as StatService, Injector.create({providers: []}));
+    component.ngOnInit();
+    expect(component.statFor('linked:one')).toMatchObject({title: 'Winter', chartType: 'pie'});
+    expect(component.layout()?.charts.map(chart => chart.statisticId)).toContain('linked:one');
+    expect(component.linkedFor('linked:one')?.masterId).toBe('one');
   });
 
   describe('dashboard details navigation while editing', () => {
@@ -41,6 +53,7 @@ describe('StatsList layout editing', () => {
           provideRouter([]),
           {provide: StatService, useValue: {
             getStats: () => of([stat]),
+            getLinkedCharts: () => of([]),
             getLayout: () => of({charts: [{statisticId: 'one', x: 0, y: 0, width: 6, height: 4}], groups: []}),
             saveLayout: () => of(undefined)
           }},
@@ -85,6 +98,7 @@ describe('StatsList layout editing', () => {
           provideRouter([]),
           {provide: StatService, useValue: {
             getStats: () => of([stat]),
+            getLinkedCharts: () => of([]),
             getLayout: () => of(structuredClone(original)),
             saveLayout: () => of(undefined)
           }},

@@ -3,10 +3,11 @@ package ch.lonelyporter.statsapp.service;
 import ch.lonelyporter.statsapp.StorageProperties;
 import ch.lonelyporter.statsapp.exception.InvalidDataPointException;
 import ch.lonelyporter.statsapp.persistence.LayoutRepository;
+import ch.lonelyporter.statsapp.persistence.LinkedChartRepository;
 import ch.lonelyporter.statsapp.persistence.StatisticRepository;
 import ch.lonelyporter.statsapp.service.validation.DashboardLayoutValidator;
 import ch.lonelyporter.statsapp.service.validation.StatisticValidator;
-import ch.lonelyporter.statsapp.web.model.DashboardLayout;
+import ch.lonelyporter.statsapp.domain.dashboard.DashboardLayout;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,6 +25,7 @@ class LayoutServiceTest {
     Path directory;
     private LayoutService service;
     private StatisticRepository statistics;
+    private LinkedChartService linkedCharts;
 
     @BeforeEach
     void setUp() {
@@ -32,6 +34,8 @@ class LayoutServiceTest {
         ObjectMapper mapper = new ObjectMapper();
         service = new LayoutService(new LayoutRepository(properties, mapper), new DashboardLayoutValidator());
         statistics = new StatisticRepository(properties, mapper);
+        linkedCharts = new LinkedChartService(new LinkedChartRepository(properties, mapper), statistics,
+                new StatisticValidator(), service);
     }
 
     @Test
@@ -96,14 +100,14 @@ class LayoutServiceTest {
 
     @Test
     void archivingRemovesGroupedPlacementAndRestoringKeepsOtherPlacements() {
-        var chart = new ch.lonelyporter.statsapp.web.model.Statistic();
+        var chart = new ch.lonelyporter.statsapp.domain.statistic.Statistic();
         chart.setId("chart");
         statistics.create(chart);
         var other = new DashboardLayout.Chart("other", 0, 0, 6, 4);
         var grouped = new DashboardLayout.Chart("chart", 0, 0, 6, 4);
         service.save(new DashboardLayout(List.of(other),
                 List.of(new DashboardLayout.Group("group", "Group", List.of(grouped)))));
-        StatisticService statisticService = new StatisticService(statistics, service, new StatisticValidator());
+        StatisticService statisticService = new StatisticService(statistics, service, new StatisticValidator(), linkedCharts);
 
         statisticService.toggleArchive("chart");
         assertThat(statistics.isArchived("chart")).isTrue();
@@ -118,12 +122,12 @@ class LayoutServiceTest {
 
     @Test
     void archivingRemovesUngroupedPlacementAndMissingStatisticsDoNotChangeLayout() {
-        var chart = new ch.lonelyporter.statsapp.web.model.Statistic();
+        var chart = new ch.lonelyporter.statsapp.domain.statistic.Statistic();
         chart.setId("chart");
         statistics.create(chart);
         var layout = layout(List.of(new DashboardLayout.Chart("chart", 0, 0, 6, 4)));
         service.save(layout);
-        StatisticService statisticService = new StatisticService(statistics, service, new StatisticValidator());
+        StatisticService statisticService = new StatisticService(statistics, service, new StatisticValidator(), linkedCharts);
 
         assertThatThrownBy(() -> statisticService.toggleArchive("missing"))
                 .isInstanceOf(ch.lonelyporter.statsapp.exception.StatisticNotFoundException.class);
@@ -134,12 +138,12 @@ class LayoutServiceTest {
 
     @Test
     void deletingAStatisticRemovesItsPlacement() {
-        var chart = new ch.lonelyporter.statsapp.web.model.Statistic();
+        var chart = new ch.lonelyporter.statsapp.domain.statistic.Statistic();
         chart.setId("chart");
         statistics.create(chart);
         service.save(layout(List.of(new DashboardLayout.Chart("chart", 0, 0, 6, 4))));
 
-        new StatisticService(statistics, service, new StatisticValidator()).deleteStatisticById("chart");
+        new StatisticService(statistics, service, new StatisticValidator(), linkedCharts).deleteStatisticById("chart");
 
         assertThat(service.load().charts()).isEmpty();
     }

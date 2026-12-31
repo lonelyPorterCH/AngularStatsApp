@@ -1,5 +1,5 @@
-import {Component} from '@angular/core';
-import {MatDialogActions, MatDialogClose, MatDialogContent, MatDialogTitle} from '@angular/material/dialog';
+import {Component, inject} from '@angular/core';
+import {MAT_DIALOG_DATA, MatDialogActions, MatDialogClose, MatDialogContent, MatDialogTitle} from '@angular/material/dialog';
 import {MatButton} from '@angular/material/button';
 
 @Component({
@@ -14,4 +14,5 @@ import {MatButton} from '@angular/material/button';
   templateUrl: './confirm-dialog.html',
 })
 export class ConfirmDialog {
+  readonly data = inject<{title?: string; message?: string; confirm?: string} | null>(MAT_DIALOG_DATA, {optional: true});
 }

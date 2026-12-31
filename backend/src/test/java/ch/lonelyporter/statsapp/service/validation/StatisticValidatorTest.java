@@ -1,6 +1,6 @@
 package ch.lonelyporter.statsapp.service.validation;
 
-import ch.lonelyporter.statsapp.web.model.Statistic;
+import ch.lonelyporter.statsapp.domain.statistic.Statistic;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

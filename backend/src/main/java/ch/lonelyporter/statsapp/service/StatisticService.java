@@ -3,7 +3,7 @@ package ch.lonelyporter.statsapp.service;
 import ch.lonelyporter.statsapp.exception.StatisticNotFoundException;
 import ch.lonelyporter.statsapp.persistence.StatisticRepository;
 import ch.lonelyporter.statsapp.service.validation.StatisticValidator;
-import ch.lonelyporter.statsapp.web.model.Statistic;
+import ch.lonelyporter.statsapp.domain.statistic.Statistic;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -19,6 +19,7 @@ public class StatisticService {
     private final StatisticRepository repository;
     private final LayoutService layoutService;
     private final StatisticValidator validator;
+    private final LinkedChartService linkedCharts;
 
     /**
      * Returns all Statistics, datasets are sorted by index
@@ -68,6 +69,7 @@ public class StatisticService {
     public void toggleArchive(String id) {
         if (repository.toggleArchive(id)) {
             layoutService.removeStatistic(id);
+            linkedCharts.removePlacements(id);
         }
     }
 
@@ -75,6 +77,7 @@ public class StatisticService {
      * Deletes a statistic by its id.
      */
     public void deleteStatisticById(String id) {
+        linkedCharts.deleteAll(id);
         repository.deleteById(id);
         layoutService.removeStatistic(id);
     }
@@ -186,6 +189,11 @@ public class StatisticService {
         if (yAxisName != null) statistic.setYAxisName(yAxisName);
         if (xAxisScaleType != null) {
             validator.validateXAxisScaleType(xAxisScaleType);
+            if (!xAxisScaleType.equals(statistic.getXAxisScaleType())
+                    && linkedCharts.charts(id).stream().anyMatch(chart -> chart.from() != null || chart.to() != null)) {
+                throw new ch.lonelyporter.statsapp.exception.InvalidDataPointException(
+                        "Remove linked chart ranges before changing the X-axis scale type");
+            }
             statistic.setXAxisScaleType(xAxisScaleType);
         }
         if (xAxisUnit != null) statistic.setXAxisUnit(xAxisUnit.trim());

@@ -1,7 +1,7 @@
 package ch.lonelyporter.statsapp.persistence;
 
 import ch.lonelyporter.statsapp.StorageProperties;
-import ch.lonelyporter.statsapp.web.model.Statistic;
+import ch.lonelyporter.statsapp.domain.statistic.Statistic;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

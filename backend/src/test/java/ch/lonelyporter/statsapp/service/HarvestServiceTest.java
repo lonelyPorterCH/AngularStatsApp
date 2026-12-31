@@ -2,7 +2,7 @@ package ch.lonelyporter.statsapp.service;
 
 import ch.lonelyporter.statsapp.StorageProperties;
 import ch.lonelyporter.statsapp.persistence.HarvestRepository;
-import ch.lonelyporter.statsapp.web.model.HarvestView;
+import ch.lonelyporter.statsapp.domain.harvest.HarvestView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

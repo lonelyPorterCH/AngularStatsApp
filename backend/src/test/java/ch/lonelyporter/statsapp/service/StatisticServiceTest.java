@@ -3,9 +3,10 @@ package ch.lonelyporter.statsapp.service;
 import ch.lonelyporter.statsapp.StorageProperties;
 import ch.lonelyporter.statsapp.persistence.StatisticRepository;
 import ch.lonelyporter.statsapp.persistence.LayoutRepository;
+import ch.lonelyporter.statsapp.persistence.LinkedChartRepository;
 import ch.lonelyporter.statsapp.service.validation.DashboardLayoutValidator;
 import ch.lonelyporter.statsapp.service.validation.StatisticValidator;
-import ch.lonelyporter.statsapp.web.model.Statistic;
+import ch.lonelyporter.statsapp.domain.statistic.Statistic;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,11 +35,10 @@ class StatisticServiceTest {
         props.setStoragePath(tempDir.toString());
         Files.createDirectory(tempDir.resolve("active"));
         repository = new StatisticRepository(props, new ObjectMapper());
-        service = new StatisticService(
-                repository,
-                new LayoutService(new LayoutRepository(props, new ObjectMapper()), new DashboardLayoutValidator()),
-                new StatisticValidator()
-        );
+        var layout = new LayoutService(new LayoutRepository(props, new ObjectMapper()), new DashboardLayoutValidator());
+        var validator = new StatisticValidator();
+        service = new StatisticService(repository, layout, validator,
+                new LinkedChartService(new LinkedChartRepository(props, new ObjectMapper()), repository, validator, layout));
     }
 
     @Test

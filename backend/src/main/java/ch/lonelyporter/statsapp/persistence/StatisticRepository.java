@@ -4,7 +4,7 @@ import ch.lonelyporter.statsapp.StorageProperties;
 import ch.lonelyporter.statsapp.exception.StatisticConflictException;
 import ch.lonelyporter.statsapp.exception.StatisticNotFoundException;
 import ch.lonelyporter.statsapp.exception.StatisticStorageException;
-import ch.lonelyporter.statsapp.web.model.Statistic;
+import ch.lonelyporter.statsapp.domain.statistic.Statistic;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectMapper;

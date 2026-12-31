@@ -1,4 +1,4 @@
-package ch.lonelyporter.statsapp.web.model;
+package ch.lonelyporter.statsapp.domain.statistic;
 
 import lombok.*;
 

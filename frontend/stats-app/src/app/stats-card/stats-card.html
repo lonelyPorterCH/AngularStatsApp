@@ -5,6 +5,8 @@
   </div>
   @if (detailsDisabled) {
     <ng-content select="[card-action]"></ng-content>
+  } @else if (linked) {
+    <button [routerLink]="['/stats', linked.masterId, 'linked', linked.id]" matButton="text">View Details</button>
   } @else {
     <button [routerLink]="['/stats', stat?.id]" matButton="text">View Details</button>
   }

@@ -2,7 +2,7 @@ package ch.lonelyporter.statsapp.service;
 
 import ch.lonelyporter.statsapp.persistence.LayoutRepository;
 import ch.lonelyporter.statsapp.service.validation.DashboardLayoutValidator;
-import ch.lonelyporter.statsapp.web.model.DashboardLayout;
+import ch.lonelyporter.statsapp.domain.dashboard.DashboardLayout;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

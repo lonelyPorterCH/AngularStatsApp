@@ -1,5 +1,6 @@
 @if (stat()) {
 <h2>{{ stat()!.title }}</h2>
+@if (actionError()) { <p role="alert">{{ actionError() }}</p> }
 <div class="chart-container">
   <app-chart [stat]="stat()!"></app-chart>
 </div>
@@ -11,6 +12,10 @@
 <button [routerLink]="['/stats', stat()!.id, 'data']" [disabled]="archived()" mat-flat-button>
   <mat-icon>table_chart</mat-icon>
   Manage data
+</button>
+<button [routerLink]="['/stats', stat()!.id, 'linked', 'new']" [disabled]="archived()" mat-flat-button>
+  <mat-icon>add</mat-icon>
+  Add linked chart
 </button>
 <button (click)="onArchiveToggle()" mat-flat-button>
   <mat-icon>{{ archived() ? 'unarchive' : 'archive' }}</mat-icon>

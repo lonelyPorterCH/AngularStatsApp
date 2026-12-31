@@ -1,6 +1,4 @@
-package ch.lonelyporter.statsapp.web.model;
-
-import ch.lonelyporter.statsapp.domain.harvest.HarvestEntry;
+package ch.lonelyporter.statsapp.domain.harvest;
 
 import java.time.LocalDate;
 import java.util.List;

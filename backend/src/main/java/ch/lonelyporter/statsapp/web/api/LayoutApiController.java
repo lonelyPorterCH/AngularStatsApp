@@ -1,7 +1,7 @@
 package ch.lonelyporter.statsapp.web.api;
 
 import ch.lonelyporter.statsapp.service.LayoutService;
-import ch.lonelyporter.statsapp.web.model.DashboardLayout;
+import ch.lonelyporter.statsapp.domain.dashboard.DashboardLayout;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;

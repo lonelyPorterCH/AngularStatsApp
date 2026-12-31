@@ -1,0 +1,17 @@
+.chart-container {
+  height: 400px;
+  margin-bottom: 24px;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  max-width: 500px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}

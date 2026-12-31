@@ -1,8 +1,9 @@
 <h2>Archive</h2>
+@if (error()) { <p role="alert">{{ error() }}</p> }
 
 <div class="stats-overview">
   @for (stat of stats(); track stat.id) {
-    <app-stats-card [stat]="stat"></app-stats-card>
+    <app-stats-card [stat]="stat" [linked]="linkedFor(stat.id)"></app-stats-card>
   }
 </div>
 

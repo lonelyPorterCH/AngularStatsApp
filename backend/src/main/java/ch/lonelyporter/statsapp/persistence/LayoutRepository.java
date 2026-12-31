@@ -2,7 +2,7 @@ package ch.lonelyporter.statsapp.persistence;
 
 import ch.lonelyporter.statsapp.StorageProperties;
 import ch.lonelyporter.statsapp.exception.StatisticStorageException;
-import ch.lonelyporter.statsapp.web.model.DashboardLayout;
+import ch.lonelyporter.statsapp.domain.dashboard.DashboardLayout;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectMapper;

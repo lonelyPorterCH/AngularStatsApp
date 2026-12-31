@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.7.13] - 2026-12-30
+
+### Added
+
+- Create linked line, bar, or pie charts from a master chart with an optional inclusive date or numeric range.
+- Warn before archiving or deleting a master with linked charts.
+
+### Changed
+
+- Linked charts share the master's data and follow its archive and deletion lifecycle.
+
 ## [2.7.12] - 2026-12-29
 
 ### Fixed

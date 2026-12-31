@@ -59,4 +59,41 @@ describe('StatDetails', () => {
     expect(page.querySelector('form, mat-select, mat-slide-toggle, input')).toBeNull();
     http.verify();
   });
+
+  it('warns before archiving a master with linked charts', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.stat.set(stat);
+    component.onArchiveToggle();
+    http.expectOne(`${environment.apiBaseUrl}/weight/linked-charts`).flush([
+      {id: 'linked:one', masterId: 'weight', title: 'Winter', chartType: 'pie', from: null, to: null}
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const dialog = document.querySelector('mat-dialog-container')!;
+    expect(dialog.textContent).toContain('They will also be archived');
+    http.expectNone(`${environment.apiBaseUrl}/weight/archived`);
+    const cancel = Array.from(dialog.querySelectorAll('button')).find(button => button.textContent?.includes('Cancel'))!;
+    cancel.click();
+    await fixture.whenStable();
+    http.expectNone(`${environment.apiBaseUrl}/weight/archived`);
+    http.verify();
+  });
+
+  it('warns before deleting a master with linked charts', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.stat.set(stat);
+    component.onDelete();
+    http.expectOne(`${environment.apiBaseUrl}/weight/linked-charts`).flush([
+      {id: 'linked:one', masterId: 'weight', title: 'Winter', chartType: 'pie', from: null, to: null}
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const dialog = document.querySelector('mat-dialog-container')!;
+    expect(dialog.textContent).toContain('They will also be deleted');
+    http.expectNone(`${environment.apiBaseUrl}/weight`);
+    const cancel = Array.from(dialog.querySelectorAll('button')).find(button => button.textContent?.includes('Cancel'))!;
+    cancel.click();
+    await fixture.whenStable();
+    http.verify();
+  });
 });

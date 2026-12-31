@@ -1,7 +1,7 @@
 package ch.lonelyporter.statsapp.service.validation;
 
 import ch.lonelyporter.statsapp.exception.InvalidDataPointException;
-import ch.lonelyporter.statsapp.web.model.DashboardLayout;
+import ch.lonelyporter.statsapp.domain.dashboard.DashboardLayout;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

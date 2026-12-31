@@ -8,6 +8,7 @@ import {Archive} from './archive/archive';
 import {ScoreComparison} from './score-comparison/score-comparison';
 import {HarvestTracker} from './harvest-tracker/harvest-tracker';
 import {CsvImport} from './csv-import/csv-import';
+import {LinkedChartEditor} from './linked-chart-editor/linked-chart-editor';
 
 export const routes: Routes = [
   {path: '', redirectTo: 'stats', pathMatch: 'full'},
@@ -15,6 +16,8 @@ export const routes: Routes = [
   {path: 'archive', component: Archive, title: 'StatsApp - Archive'},
   {path: 'stats/new', component: CreateForm, title: 'StatsApp - Create new'},
   {path: 'stats/import', component: CsvImport, title: 'StatsApp - Import CSV'},
+  {path: 'stats/:id/linked/new', component: LinkedChartEditor, title: 'StatsApp - New linked chart'},
+  {path: 'stats/:id/linked/:chartId', component: LinkedChartEditor, title: 'StatsApp - Linked chart'},
   {path: 'stats/:id', component: StatDetails, title: 'StatsApp - Details'},
   {path: 'stats/:id/edit', component: StatEdit, title: 'StatsApp - Edit'},
   {path: 'stats/:id/data', component: StatData, title: 'StatsApp - Manage data'},

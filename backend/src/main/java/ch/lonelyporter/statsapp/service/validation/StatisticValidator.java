@@ -1,7 +1,7 @@
 package ch.lonelyporter.statsapp.service.validation;
 
 import ch.lonelyporter.statsapp.exception.InvalidDataPointException;
-import ch.lonelyporter.statsapp.web.model.Statistic;
+import ch.lonelyporter.statsapp.domain.statistic.Statistic;
 import org.springframework.stereotype.Component;
 
 import java.util.HashSet;

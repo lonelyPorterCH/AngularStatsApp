@@ -4,6 +4,7 @@ import {forkJoin} from 'rxjs';
 import {StatsCard} from '../stats-card/stats-card';
 import {StatService} from '../services/stat-service';
 import {Stat} from '../models/stat';
+import {LinkedChart, linkedChartStat} from '../models/linked-chart';
 import {
   appendChart, ChartPlacement, DashboardLayout, GRID_COLUMNS, MIN_CHART_HEIGHT, MIN_CHART_WIDTH, placeChart
 } from '../models/dashboard-layout';
@@ -23,6 +24,7 @@ import {HarvestPreview} from '../harvest-preview/harvest-preview';
 })
 export class StatsList implements OnInit {
   stats = signal<Stat[]>([]);
+  linkedCharts = signal<LinkedChart[]>([]);
   layout = signal<DashboardLayout | null>(null);
   editing = signal(false);
   saving = signal(false);
@@ -41,18 +43,28 @@ export class StatsList implements OnInit {
   }
 
   ngOnInit(): void {
-    forkJoin({stats: this.statService.getStats(), layout: this.statService.getLayout()}).subscribe({
-      next: ({stats, layout}) => {
+    forkJoin({stats: this.statService.getStats(), layout: this.statService.getLayout(),
+      linked: this.statService.getLinkedCharts()}).subscribe({
+      next: ({stats, layout, linked}) => {
+        if (linked.some(chart => !stats.some(stat => stat.id === chart.masterId))) {
+          this.error.set('Charts changed while loading. Please reload the page.');
+          return;
+        }
+        this.linkedCharts.set(linked);
+        const charts = [...stats, ...linked.map(chart => {
+          const master = stats.find(stat => stat.id === chart.masterId)!;
+          return linkedChartStat(master, chart);
+        })];
         const known = new Set([...layout.charts, ...layout.groups.flatMap(group => group.charts)]
           .map(chart => chart.statisticId));
         let changed = false;
-        for (const stat of [...stats].sort((a, b) => a.title.localeCompare(b.title))) {
+        for (const stat of charts.sort((a, b) => a.title.localeCompare(b.title))) {
           if (!known.has(stat.id)) {
             appendChart(layout.charts, stat.id);
             changed = true;
           }
         }
-        this.stats.set(stats);
+        this.stats.set(charts);
         if (changed) {
           this.statService.saveLayout(layout).subscribe({
             next: () => this.layout.set(layout),
@@ -78,6 +90,10 @@ export class StatsList implements OnInit {
 
   statFor(id: string): Stat {
     return this.stats().find(stat => stat.id === id)!;
+  }
+
+  linkedFor(id: string): LinkedChart | undefined {
+    return this.linkedCharts().find(chart => chart.id === id);
   }
 
   startEditing(): void {
